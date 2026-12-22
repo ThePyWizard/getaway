@@ -170,6 +170,18 @@ Map tiles from one zoom level look different from the next (Esri switches photo 
 
 Imagery: NASA Blue Marble (via GIBS) at low zoom, and Esri World Imagery (Esri, Maxar, Earthstar Geographics) up close. The **Imagery credit in video** option is on by default; check the providers' terms before you publish. Boundaries: Natural Earth (public domain). Flags: flagcdn.com. Road and trail routes: © OpenStreetMap contributors, via the FOSSGIS routing service (routing.openstreetmap.de), which is a free demo service, so please don't hammer it.
 
+## "Made with Getaway" end sting
+
+Exported videos end with a 3.2 s branded sting:
+1. A brand-blue disc opens over the last frame.
+2. The Getaway pin flies in on a dashed flight arc and lands with a ripple.
+3. It shrinks into the logo lockup as the wordmark wipes out.
+4. "MADE WITH" fades in above, over a faint turning globe grid.
+
+- Toggle it in **Options → "Made with Getaway" ending** (on by default). This is the natural free-tier watermark if exports become paid.
+- The logo uses the exact vector paths from `assets/brand/getaway-horizontal-white.svg`; it is never redrawn or recoloured. The code is in `js/sting.js`.
+- Ready-made clips for other uses are in `assets/brand/sting/` (9:16, 16:9 and 1:1, 3.8 s, 30 fps). `sting.html` previews the sting and re-exports these clips.
+
 ## Deploy
 
 Getaway is a static site: every page, the 3D rendering and the MP4 export all run in the visitor's browser, so there's no build step and no server code.

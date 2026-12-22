@@ -14,7 +14,7 @@ import { MAP_THEMES, themeOf, themeThumb, ROUTE_PALETTES, ROUTE_SOLIDS, routePal
 const DEFAULT_SETTINGS = {
   speed: 1, fps: 30, format: '1080x1920',
   showTitle: true, showDistance: true, showCountry: true, showStats: true, models3d: true,
-  attribution: true, watermark: '', style: 'recap', intro: 'classic', outro: 'classic',
+  attribution: true, madeWith: true, watermark: '', style: 'recap', intro: 'classic', outro: 'classic',
   mapTheme: 'satellite', routeColor: 'auto', lineWidth: 1, highlight: true, lineStyle: 'line', labels: null, background: 'auto',
 };
 const FORMATS = { '1080x1920': 'Story', '1080x1350': 'Feed', '1080x1080': 'Square', '1920x1080': 'Wide' };
@@ -834,10 +834,12 @@ function bindOptions() {
   lbl();
   speed.addEventListener('input', () => { s.speed = +speed.value; setRangeFill(speed); lbl(); scheduleRebuild(); });
   if (s.models3d === undefined) s.models3d = true;
-  for (const id of ['showTitle', 'showDistance', 'showCountry', 'showStats', 'attribution', 'models3d']) {
+  if (s.madeWith === undefined) s.madeWith = true;
+  for (const id of ['showTitle', 'showDistance', 'showCountry', 'showStats', 'attribution', 'models3d', 'madeWith']) {
     $(id).checked = !!s[id];
     $(id).addEventListener('change', (e) => {
       s[id] = e.target.checked; store.save();
+      if (id === 'madeWith') { rebuild(); if (ready()) { setPlaying(false); seek(s.madeWith ? state.tl.stingStart + 2.4 : state.tl.duration); } return; }
       scene.vehicles3d = s.models3d !== false;
       const tl = state.tl, l0 = tl.legs[0];
       const jump = { showTitle: tl.titleIn >= 0 ? (tl.titleIn + tl.titleOut) / 2 : 0.3, showStats: tl.statsStart + 1, showDistance: l0 ? (l0.t0 + l0.t1) / 2 : 0, showCountry: l0 ? l0.t1 + 0.1 : 3, attribution: tl.statsStart + 1, models3d: l0 ? l0.t0 + (l0.t1 - l0.t0) * 0.45 : 0 }[id];

@@ -50,6 +50,7 @@ export const TJ = {
   statsDelay: 1.5,
   statsHold: 2.8,
 };
+import { STING_SECONDS } from './sting.js';
 export const JOURNEY_COLOR = '#3D8BF7';
 
 // ---- intros & outros ----
@@ -251,7 +252,10 @@ export function buildTimeline(trip, settings, countryByIso) {
   const outroStart = lastArrival + TT.outroDelay;
   const outroMove = TT.outroMove * (outro === 'space' ? 1.1 : 1);
   const statsStart = outroStart + (outro === 'fade' ? 1.6 : TT.statsDelay);
-  const duration = statsStart + TT.statsHold + (outro === 'space' || outro === 'orbit' ? 0.8 : outro === 'fade' ? 0.6 : 0);
+  const tripEnd = statsStart + TT.statsHold + (outro === 'space' || outro === 'orbit' ? 0.8 : outro === 'fade' ? 0.6 : 0);
+  // optional "Made with Getaway" end sting after the outro
+  const stingStart = settings.madeWith === false ? null : tripEnd;
+  const duration = tripEnd + (stingStart == null ? 0 : STING_SECONDS);
 
   // ---- country segments (which country is "current") ----
   const segs = [];
@@ -307,7 +311,7 @@ export function buildTimeline(trip, settings, countryByIso) {
   const tl = {
     W, H, fovy, speed, places, stopPlace, legs, segs, stats, overview, style: journey ? 'journey' : 'recap', T: TT,
     lastArrival, outroStart, statsStart, duration, title: trip.title || '',
-    intro, outro, introLen, outroMove,
+    intro, outro, introLen, outroMove, stingStart,
     titleIn: intro === 'classic' ? T.titleIn : INTRO_TIME[intro].title?.[0] ?? -1,
     titleOut: intro === 'classic' ? T.titleOut : INTRO_TIME[intro].title?.[1] ?? -1,
   };

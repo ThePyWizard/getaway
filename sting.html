@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Made with Getaway · end sting</title>
+<link rel="icon" href="assets/brand/getaway-favicon.svg" type="image/svg+xml" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; background: #0b0e16; color: #e8ecf5; font: 500 14px/1.4 Inter, system-ui, sans-serif; display: grid; place-items: center; }
+  main { display: flex; gap: 32px; align-items: center; padding: 32px; flex-wrap: wrap; justify-content: center; }
+  .stage { background: #000; border-radius: 18px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  canvas { display: block; height: min(78vh, 760px); width: auto; }
+  canvas.wide { height: auto; width: min(62vw, 900px); }
+  aside { width: 260px; display: flex; flex-direction: column; gap: 12px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { margin: 0; color: #9aa3b5; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  button { font: inherit; font-weight: 700; color: #fff; background: #1b2130; border: 0; border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+  button.on { background: #1557FF; }
+  button.primary { background: #1557FF; padding: 14px; }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { min-height: 1.4em; font-size: 13px; color: #9aa3b5; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage"><canvas id="cv"></canvas></div>
+  <aside>
+    <h1>“Made with Getaway”</h1>
+    <p>The end sting added to exported videos. Turn it on or off in the editor under Options. You can also download it here as its own clip.</p>
+    <div class="seg" id="fmt">
+      <button data-f="1080x1920" class="on">9:16</button>
+      <button data-f="1920x1080">16:9</button>
+      <button data-f="1080x1080">1:1</button>
+    </div>
+    <button id="replay">↻ Replay</button>
+    <button id="export" class="primary">Download MP4</button>
+    <div id="status"></div>
+  </aside>
+</main>
+<script type="module">
+import { drawSting, STING_SECONDS } from './js/sting.js';
+import { exportMp4 } from './js/exporter.js';
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const TAIL = 0.6; // hold the last frame a little longer in the standalone clip
+let W = 1080, H = 1920, t0 = performance.now();
+function size(f) { [W, H] = f.split('x').map(Number); cv.width = W; cv.height = H; cv.classList.toggle('wide', W > H); t0 = performance.now(); }
+function frame(t, c = ctx) { c.fillStyle = '#000'; c.fillRect(0, 0, W, H); drawSting(c, t, W, H); }
+function loop(now) { const t = ((now - t0) / 1000) % (STING_SECONDS + TAIL + 0.8); frame(Math.min(t, STING_SECONDS + TAIL)); requestAnimationFrame(loop); }
+document.querySelectorAll('#fmt button').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('#fmt button').forEach((x) => x.classList.toggle('on', x === b)); size(b.dataset.f);
+}));
+document.getElementById('replay').addEventListener('click', () => (t0 = performance.now()));
+document.getElementById('export').addEventListener('click', async (e) => {
+  const btn = e.currentTarget, st = document.getElementById('status');
+  if (!('VideoEncoder' in window)) { st.textContent = 'This browser can’t encode video. Try Chrome or Edge.'; return; }
+  btn.disabled = true;
+  try {
+    await document.fonts.load('700 30px Inter');
+    const off = document.createElement('canvas'); off.width = W; off.height = H; const oc = off.getContext('2d');
+    const blob = await exportMp4({
+      width: W, height: H, fps: 30, duration: STING_SECONDS + TAIL, bitrate: 12e6,
+      renderFrame: async (i, t) => { frame(t, oc); return off; },
+      onProgress: ({ frame: f, total }) => (st.textContent = `Rendering ${f}/${total}…`),
+    });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `made-with-getaway-${W}x${H}.mp4`; a.click();
+    st.textContent = 'Downloaded.';
+  } catch (err) { st.textContent = 'Export failed: ' + err.message; }
+  btn.disabled = false;
+});
+size('1080x1920'); document.fonts.load('700 30px Inter').then(() => requestAnimationFrame(loop));
+</script>
+</body>
+</html>

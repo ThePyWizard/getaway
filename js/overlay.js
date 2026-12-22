@@ -2,6 +2,7 @@
 // distance counter, country caption, title, end stats.
 import { arcPoint, legState, activeLeg } from './timeline.js';
 import { MODES } from './paths.js';
+import { drawSting } from './sting.js';
 import { clamp, clamp01, lerp, smooth, easeOutCubic, easeInCubic, easeOutBack, R_M } from './geo.js';
 
 import { LABEL_FONTS, LABEL_DEFAULTS } from './themes.js';
@@ -123,6 +124,7 @@ export class Overlay {
     if (tl.outro === 'fade') this.drawEndCard(ctx, t, tl, k, opts);
     else if (opts.showStats) (J ? this.drawTotal(ctx, t, tl, k) : this.drawStats(ctx, t, tl, k));
     this.drawBranding(ctx, t, tl, k, opts);
+    if (tl.stingStart != null && t >= tl.stingStart) drawSting(ctx, t - tl.stingStart, this.W, this.H);
   }
 
   // ---------- background ----------
