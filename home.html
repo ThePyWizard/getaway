@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Your projects · Getaway</title>
+<link rel="icon" href="assets/brand/getaway-favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="assets/brand/getaway-favicon-48.png" sizes="48x48" type="image/png" />
+<link rel="icon" href="assets/brand/getaway-favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="icon" href="assets/brand/getaway-favicon-16.png" sizes="16x16" type="image/png" />
+<link rel="alternate icon" href="assets/brand/getaway-favicon.ico" sizes="16x16 32x32 48x48" />
+<link rel="apple-touch-icon" href="assets/brand/getaway-icon-180.png" sizes="180x180" />
+<link rel="manifest" href="assets/brand/getaway.webmanifest" />
+<meta name="theme-color" content="#1557FF" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/home.css" />
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="h-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="h-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="h-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2" fill="currentColor"/><rect x="13" y="4" width="7" height="7" rx="2" fill="currentColor"/><rect x="4" y="13" width="7" height="7" rx="2" fill="currentColor"/><rect x="13" y="13" width="7" height="7" rx="2" fill="currentColor"/></symbol>
+    <symbol id="h-list" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="h-pin" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 3 3v2h-4v6l-1 1-1-1v-6H7v-2l3-3z" fill="currentColor"/></symbol>
+    <symbol id="h-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></symbol>
+    <symbol id="h-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="h-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2-2.4 3.6M12 17.2v.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="h-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="h-film" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9.2v5.6l4.6-2.8z" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+  <header class="top">
+    <a href="index.html" class="logo" title="About Getaway"><img src="assets/brand/getaway-horizontal-white.svg" alt="Getaway" /></a>
+    <div class="top-r">
+      <a class="icon-btn" href="index.html#how" title="How it works"><svg><use href="#h-help"/></svg></a>
+      <div class="menu-wrap">
+        <button class="icon-btn" id="menuBtn" title="Menu"><svg><use href="#h-menu"/></svg></button>
+        <div class="menu" id="menu" hidden>
+          <button data-act="new">New empty project</button>
+          <button data-act="import">Import trip JSON…</button>
+          <button data-act="backup">Download a backup of all projects</button>
+          <hr />
+          <a href="index.html">About Getaway</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="news" id="news">
+    <video class="news-thumb" src="assets/media/journey-loop.mp4" poster="assets/media/journey-poster.jpg" muted loop playsinline autoplay></video>
+    <div class="news-txt"><b>New</b><span>3D vehicles, real roads &amp; ferries, and buttery-smooth zooms</span></div>
+    <button class="pill blue" id="newsTry">Try the road-trip sample</button>
+    <button class="icon-btn small" id="newsClose" title="Hide"><svg><use href="#h-x"/></svg></button>
+  </section>
+
+  <form class="tripbar" id="tripbar" autocomplete="off">
+    <button type="button" class="tb-plus" id="newBlank" title="New empty project"><svg><use href="#h-plus"/></svg></button>
+    <input id="tripText" placeholder="Trip in any words: “Manila to Tokyo to Seoul”" aria-label="Describe your trip" />
+    <button type="submit" class="tb-go" id="tripGo" title="Create"><svg><use href="#h-arrow"/></svg></button>
+  </form>
+  <div class="parse" id="parse" hidden></div>
+
+  <div class="row">
+    <section class="samples">
+      <div class="samples-art"><canvas id="sampleGlobe" width="160" height="160"></canvas></div>
+      <div class="samples-txt"><b>Start from a sample</b><span>See what Getaway can do, then make it yours.</span></div>
+      <div class="samples-btns">
+        <button class="pill ghost" data-sample="recap">✈️ World recap</button>
+        <button class="pill ghost" data-sample="journey">🚐 Philippines road trip</button>
+      </div>
+    </section>
+    <div class="tools">
+      <div class="seg" id="viewSeg"><button data-view="grid" class="on" title="Grid"><svg><use href="#h-grid"/></svg></button><button data-view="list" title="List"><svg><use href="#h-list"/></svg></button></div>
+      <div class="seg tabs" id="tabSeg"><button data-tab="maps" class="on">Maps</button><button data-tab="renders">Renders</button></div>
+      <button class="seg-btn" id="pinFilter" title="Show pinned only"><svg><use href="#h-pin"/></svg></button>
+    </div>
+  </div>
+
+  <main id="maps" class="cards"></main>
+  <main id="renders" class="renders" hidden></main>
+</div>
+
+<div class="cmenu" id="cmenu" hidden>
+  <button data-act="open">Open</button>
+  <button data-act="rename">Rename</button>
+  <button data-act="duplicate">Duplicate</button>
+  <button data-act="pin">Pin to top</button>
+  <hr />
+  <button data-act="delete" class="danger">Delete…</button>
+</div>
+
+<div class="modal" id="confirm" hidden>
+  <div class="dialog">
+    <h3 id="cTitle">Delete project?</h3>
+    <p id="cText"></p>
+    <div class="dlg-btns"><button class="pill ghost" id="cNo">Cancel</button><button class="pill red" id="cYes">Delete</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+<input type="file" id="fileInput" accept="application/json,.json" hidden />
+<script type="module" src="js/home.js"></script>
+</body>
+</html>

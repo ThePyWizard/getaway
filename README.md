@@ -1,0 +1,178 @@
+<p><img src="assets/brand/getaway-horizontal-blue.svg" alt="Getaway" height="56" /></p>
+
+# Getaway
+
+A browser tool that renders travel-recap globe animations: satellite globe, flight arcs, country highlights, city labels, distance counters and end stats. It exports frame-exact MP4 at 1080×1920 / 30 or 60 fps.
+
+## Run
+
+```bash
+python3 serve.py          # then open http://localhost:8765 in Chrome or Edge
+```
+
+You need an internet connection, because imagery, CesiumJS, fonts and flags come from CDNs. Export uses WebCodecs, so use Chrome or Edge.
+
+## Pages
+
+The app has three pages:
+
+1. **Landing** (`index.html`, at http://localhost:8765/). This page explains what Getaway does, with example clips, the two styles, features and FAQ. Every **Create video** button goes to Home. The trip box at the bottom passes what you typed on to Home.
+2. **Home** (`home.html`) lists your projects as cards. Each card shows:
+   - a globe thumbnail drawn from the route
+   - Draft or Rendered status and the style
+   - the route
+   - places, km, length and when it was last edited
+
+   From here you can:
+   - **Start a project.** Type a trip in plain words ("Manila to Tokyo to Seoul", "road trip from Denver to Moab") and press →. The + button starts an empty project. You can also start from one of the two samples.
+   - **Manage projects.** Each card's ··· menu opens, renames, duplicates, pins or deletes it.
+   - **Change the view.** Switch between grid and list, show only pinned projects, or open the **Renders** tab, which lists every video you've exported.
+   - **Back up and import.** The ☰ menu downloads a backup of every project and imports a trip or backup JSON.
+3. **Editor** (`editor.html?p=<project id>`) is the editing screen. Places typed on Home are looked up and added automatically. The logo (top-left) and the ··· menu lead back to Home. Every change saves to the project.
+
+Projects are stored in this browser's localStorage (`getaway.projects`, `getaway.project.<id>`, `getaway.renders`). Trips saved by older versions are moved into a first project automatically.
+
+## Use the editor
+
+1. **Add places.** Type each city into the *Add places to your route* bar at the bottom-left and press Enter, in the order you visited. Each hop between two places becomes a flight; drag places to reorder them and click a name to rename it.
+2. **Preview and tweak.** Press ▶ (or Space). Click a place or a flight in the list, or a chapter under the player, to jump there. **Options** in the left rail sets the title, pace, what appears on screen and the watermark. The format pill (top right) switches between Story, Feed, Square and Wide.
+3. **Render.** Click the blue **Render** button, choose 30 or 60 fps and click *Start render*.
+
+A blue hint always points at the next step. Shortcuts: Space plays and pauses, ← → move between places, Shift+← → move one frame, and / jumps to the add bar.
+
+Every frame is rendered only after all imagery tiles for that frame have loaded, so the video is perfectly smooth however slow the machine or network is. A 24 s video takes a few minutes.
+
+You can save and load a trip as JSON (`{ "title": "...", "stops": [{ "name", "lat", "lon", "cc" }] }`).
+
+## Look: map styles, route colour, line thickness
+
+The **Look** panel (palette icon in the left rail, or the map pill above the preview) changes how the video looks without touching the trip:
+
+| Map style | Source | Sharp down to |
+|---|---|---|
+| Satellite | NASA Blue Marble → Esri World Imagery | street level (z17) |
+| Night lights | NASA Black Marble city lights → darkened satellite | z17 |
+| Midnight | black-and-white satellite | z17 |
+| Blueprint | satellite with the brand-blue tint | z17 |
+| Paper | grey shaded relief | z13 |
+| Atlas | Esri physical map → terrain | z9 |
+| Vintage | shaded relief with a sepia tint | z13 |
+| Terrain | Esri terrain base | z9 |
+| Ocean | Esri ocean basemap with seafloor | z10 |
+
+- All sources are free and label-free, so they don't clash with Getaway's own labels. Each style keeps the level-locked, crossfading imagery, so zooms stay smooth. Past a style's deepest level, close-ups get softer instead of showing placeholder tiles.
+- On light styles, labels, dots and counters switch to dark ink with a light halo.
+- The imagery credit in the video follows the style.
+- **Intro** (Options → Intro). Each intro has its own camera move and title animation. They all end exactly on the first flight's framing, so the rest of the trip is unchanged.
+  - *Classic:* the original pull-back and swoop, with a sliding title.
+  - *Globe spin:* Earth turns about 300° and settles on the start city. The title types on letter by letter.
+  - *Space dive:* plunges from a tiny Earth in deep space. A big spaced-out title tightens, then flies past the camera.
+  - *Drone orbit:* a low, tilted circle around the first city, with a broadcast-style lower third (title plus places · countries · km).
+  - *Fade in:* rises out of black, with a serif title between thin rules.
+  - *Straight in:* no intro; the trip starts flying after a second.
+- **Outro** (Options → Outro). The ending after the last arrival.
+  - *Classic:* pull back with the stats counting up.
+  - *Orbit:* the globe keeps turning under the stats.
+  - *Into space:* the camera keeps drifting away until Earth is small.
+  - *Cinematic:* a tilted horizon with a slow pan; the stats move to the top.
+  - *Fade out:* fades to black, with an end card (title, accent bar, counted-up stats).
+
+  Clicking a card plays that part in the preview. Hovering a card animates its thumbnail.
+- **Background:** the space behind the globe.
+  - *Auto:* the original look (stars for Recap, dark for Journey).
+  - *Eclipse:* the Sun hidden behind Earth: a corona around the globe, soft streamers, and a "diamond ring" flare at the edge.
+  - *Sunrise:* dawn breaking over Earth's edge, with a warm glow and a lens streak.
+  - *Nebula*, *Milky Way*, *Moon*, *Ringed planet* and *Galaxy*.
+  - *Starfield*, *Brand blue* and *Black*.
+
+  The globe canvas is transparent, and `js/backgrounds.js` draws the backdrop underneath, procedurally with no image downloads. Static scenery is painted once and drifts a little as the camera turns, for depth. The eclipse and sunrise follow Earth's on-screen position every frame. Backdrops show wherever space is in view: the opening and closing shots and long flights.
+- **Route colour:** *Auto* (rainbow for Recap, blue for Journey), three multi-colour palettes (Rainbow, Sunset, Lagoon), nine solid colours or any custom colour. A solid colour also colours the country highlight.
+- **Line thickness:** 40–250 %.
+- **Line style:** *Line* (solid), *Neon* (white-hot core with a coloured glow), *Progress* (bands of light along the route), *Contrail* (a soft white trail fading behind the plane, leaving a faint trace once it lands) or *Dashed*. One shader in `scene.js` draws all five, switched by a uniform, so playback stays smooth.
+- **City labels:**
+  - **Style:** *Auto* (text with shadow for Recap, dark pill for Journey), *Shadow*, *Outline*, *Dark pill*, *Light pill*, *Glass*, *Colour* (a pill in the route's single colour, or brand blue) or *Pin tag* (a callout pointing at the dot).
+  - **Font:** Modern (Inter), Friendly (Figtree), Elegant (Playfair Display), Poster (Bebas Neue), Typewriter (Space Mono) or Handwritten (Caveat).
+  - **Size:** 60–180 %. **Show flags** and **ALL CAPS** are switches.
+  - The picker previews are drawn by the same code as the video.
+- **Country highlight** (how a country lights up when the route enters it):
+  - **Style:** Fill + outline, Outline only, Fill only, or Off.
+  - **Colour:** Auto (the theme's colour, or the route colour when that is a single colour), nine presets, or any custom colour.
+  - **Stays lit:** *On entry* is the original behaviour: the fill pulses as you arrive, and the outline holds while you're there in Recap and flashes in Journey. *While there* keeps fill and outline on until you leave. *All visited* keeps every visited country lit to the end, so the outro shows them all.
+  - **Fill strength:** 20–250 %. **Outline thickness:** 40–300 %.
+  - **Draw outline around the border:** off makes the outline fade in instead of tracing.
+  - **Glow:** adds a soft halo behind the outline.
+- *Reset look* returns to Satellite with auto colours. All of it is saved per project.
+
+Themes are defined in `js/themes.js`; adding one is a single entry (tile URL, max zoom, colour grade, optional tint).
+
+## Two animation styles
+
+Pick one under **Options → Animation style**.
+
+- **Recap**: every hop is a flight on a colourful arc, with a stats screen at the end. Matches `around-the-world-…mp4`.
+- **Journey**: each leg has its own transport (✈️ flight, 🚗 car, 🚐 bus/van, 🛵 motorbike, ⛴️ ferry, 🥾 hike). Click the icon between two places to change it. Car, bus, motorbike and hike legs follow real roads and trails from the free OpenStreetMap routing service (routing.openstreetmap.de); routes are fetched in the background and saved with the trip. Ferries draw a smooth curve over the water. Matches `Video-33813.mp4`; the ··· menu has *Load sample: Philippines journey*, a 99-stop recreation of that video.
+
+### Journey style, measured from Video-33813.mp4 (720×1280, 30 fps, 145.6 s)
+
+| Element | Behaviour |
+|---|---|
+| Intro 0–2.5 s | Small globe on flat dark grey (no stars) → zoom into the first country while its name types in at the bottom (0.5 s) → first place |
+| Legs | Road legs ≈ 0.7–1.0 s, flights ≈ 1.5–2.5 s, hikes longer and closer with a steep tilt; ≈ 0.3 s stop between legs |
+| Routes | One blue (#3D8BF7) with a light edge; road legs follow the actual road; all earlier routes stay visible |
+| Vehicle | 3D model for the leg's transport (airliner, car, van, scooter with rider, ferry, hiker), turned along the route, with a soft ground shadow. **Options → 3D vehicles** switches back to flat sprites |
+| Labels | Flag + name on a translucent dark pill; current origin/destination large, every visited place stays labelled small |
+| Arrival | White ring, then "+94.5 km" (road distance; one decimal under 100 km) below the centre |
+| Country change | Country name with flag at the bottom; the new country fills briefly |
+| Outro | Pull back to a globe wider than the frame with the visited places labelled; total distance counts up ("43 038 KM") |
+
+### Smooth imagery while zooming
+
+Map tiles from one zoom level look different from the next (Esri switches photo sources and ocean shading between levels). Cesium normally picks a level per tile, so a tilted frame mixes 2–3 levels and shows square seams that pop while zooming. Getaway instead locks the whole frame to one continuous zoom level (one imagery layer per level) and crossfades between neighbouring levels as the camera moves. NASA imagery fades in by altitude for the globe views. Regional views stay at level 11 or below, where Esri's mosaic is consistent; only close-ups (hikes) use deeper levels.
+
+
+## How the animation is built (measured from the reference video)
+
+| Element | Behaviour |
+|---|---|
+| Intro 0–1.0 s | Starts on a close, tilted view near the first city, then eases out to a full globe (~80 % of the frame width) |
+| Title 0.95–2.55 s | Flies in from the right with motion blur and skew, holds, then exits left, scaling up as it blurs |
+| 2.35 s | First country: blue fill pulse, white tracer drawing the border, first city label pops in |
+| Flights | Duration ≈ 0.0726·km^0.34 s (292 km ≈ 0.5 s, 4 350 km ≈ 1.25 s); 0.44 s dwell at each stop |
+| Plane | Top-down airliner on a 3D arc (height ≈ 8.5 % of distance, max 950 km) with a ground shadow; it grows on take-off and shrinks on landing |
+| Route | Each leg gets its own colour, drawn behind the plane and kept for the rest of the video |
+| Camera | Follows the plane. Pull-back and tilt scale with leg length, with a mid-flight zoom-out bump. A zero-phase Gaussian filter makes the camera path C²-smooth |
+| Country | When the plane crosses into the destination polygon: the fill pulses (~1 s), the outline is traced then held while you stay in that country, and the bottom caption swaps letter by letter |
+| Labels | Flag + bold name above a white dot. Only the current origin and destination are shown; arriving cities get a ring. Overlapping labels fade out |
+| Distance | `+N km` fades in just before landing and stays until the next take-off |
+| Outro | Pulls back to a whole-globe overview with every route and label, and stats (places, flights, countries, km) count up |
+
+## Files
+
+- `index.html`, `css/landing.css`, `js/landing.js`: landing page
+- `home.html`, `css/home.css`, `js/home.js`: projects dashboard
+- `editor.html`, `css/app.css`, `js/app.js`: editor
+- `js/themes.js`: map styles and route-colour presets
+- `js/projects.js`: project and render storage, and the plain-words trip parser
+- `js/globe2d.js` + `data/world-lite.json`: lightweight canvas globe for project thumbnails and the landing hero
+- `js/sample-recap.js`: the 15-stop recap sample
+- `assets/media/`: short web clips and posters cut from Getaway's own renders, for the landing page and Home banner
+- `js/timeline.js`: timing, camera track, arc geometry (deterministic; no rendering)
+- `js/scene.js`: CesiumJS globe, imagery, 3D arcs, shadows, country fills and outlines (uniform-driven, no per-frame geometry rebuilds)
+- `js/overlay.js`: 2D layer with stars, halo, labels, plane, captions, title and stats
+- `js/paths.js`: transport modes, road/trail routing, ferry curves, even-spaced ground paths
+- `assets/brand/`: logo (horizontal, stacked, symbol), favicons, app icons (180/192/512 from the 1024 px master) and the web manifest. Brand colours: blue `#1557FF`, navy `#0A1F5C`, white `#FFFFFF`
+- `js/models.js`: the low-poly 3D vehicles, built in code and packed as glTF (no external model files)
+- `js/sample-journey.js`: the itinerary read off Video-33813.mp4
+- `js/exporter.js`: WebCodecs H.264 + mp4-muxer
+- `data/countries.json`: Natural Earth admin-0 boundaries (50 m, plus 10 m for small countries)
+
+## Credits
+
+Imagery: NASA Blue Marble (via GIBS) at low zoom, and Esri World Imagery (Esri, Maxar, Earthstar Geographics) up close. The **Imagery credit in video** option is on by default; check the providers' terms before you publish. Boundaries: Natural Earth (public domain). Flags: flagcdn.com. Road and trail routes: © OpenStreetMap contributors, via the FOSSGIS routing service (routing.openstreetmap.de), which is a free demo service, so please don't hammer it.
+
+## Deploy
+
+Getaway is a static site: every page, the 3D rendering and the MP4 export all run in the visitor's browser, so there's no build step and no server code.
+
+- **Vercel:** import the GitHub repo, set Framework Preset to **Other**, leave the build command and output directory empty, and deploy. `index.html` is the landing page.
+- **Locally:** `python3 serve.py`, then open http://localhost:8765.

@@ -1,0 +1,1141 @@
+// Getaway: editor shell (rail · route panel · preview stage · chapter timeline) around the globe engine.
+import { GlobeScene, HL_DEFAULTS } from './scene.js';
+import { SpaceBackground, BACKGROUNDS, OVERLAY_STARS } from './backgrounds.js';
+import { Overlay, loadFlag } from './overlay.js';
+import { buildTimeline, PALETTE, FOVY_DEG, INTROS, OUTROS } from './timeline.js';
+import { findCountry, distanceKm, prepareFeature } from './geo.js';
+import { exportMp4 } from './exporter.js';
+import { MODES, MODE_ORDER, defaultMode, routeKey, fetchRoute } from './paths.js';
+import { journeySample } from './sample-journey.js';
+import { getProject, saveProject, addRender } from './projects.js';
+
+import { SAMPLE_TRIP } from './sample-recap.js';
+import { MAP_THEMES, themeOf, themeThumb, ROUTE_PALETTES, ROUTE_SOLIDS, routePalette, LINE_STYLES, LABEL_STYLES, LABEL_FONTS, LABEL_DEFAULTS } from './themes.js';
+const DEFAULT_SETTINGS = {
+  speed: 1, fps: 30, format: '1080x1920',
+  showTitle: true, showDistance: true, showCountry: true, showStats: true, models3d: true,
+  attribution: true, watermark: '', style: 'recap', intro: 'classic', outro: 'classic',
+  mapTheme: 'satellite', routeColor: 'auto', lineWidth: 1, highlight: true, lineStyle: 'line', labels: null, background: 'auto',
+};
+const FORMATS = { '1080x1920': 'Story', '1080x1350': 'Feed', '1080x1080': 'Square', '1920x1080': 'Wide' };
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const flagUrl = (cc, w = 40) => (cc ? `https://flagcdn.com/w${w}/${cc.toLowerCase()}.png` : '');
+const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const fmtKm = (km) => (km >= 1000 ? `${(km / 1000).toFixed(1).replace(/\.0$/, '')}k` : km >= 100 ? String(Math.round(km)) : km.toFixed(1));
+const fmtInt = (n) => Math.round(n).toLocaleString('en-US').replace(/,/g, ' ');
+
+// The editor opens one project (editor.html?p=<id>); projects are listed on home.html.
+const PROJECT_ID = new URLSearchParams(location.search).get('p');
+const project = PROJECT_ID ? getProject(PROJECT_ID) : null;
+if (!project) location.replace('home.html');
+const store = {
+  load() {
+    const trip = project?.trip?.stops ? project.trip : { title: '', stops: [] };
+    if (trip.title === undefined) trip.title = '';
+    return { trip, settings: { ...DEFAULT_SETTINGS, ...(project?.settings || {}) } };
+  },
+  save() {
+    if (!project) return;
+    project.trip = state.trip; project.settings = state.settings;
+    project.name = $('tripName').value.trim() || 'Untitled trip';
+    if (state.tl) project.stats = { km: state.tl.stats.km, duration: state.tl.duration, legs: state.tl.legs.length };
+    if (!saveProject(project)) toast('Browser storage is full: delete old projects on the Home page');
+  },
+};
+
+const state = { ...store.load(), tl: null, t: 0, playing: false, exporting: false, countries: null, countryByIso: new Map(), zoom: 1, chapters: [], chIdx: -1 };
+let scene, overlay, octx, bctx;
+const spaceBg = new SpaceBackground();
+const ready = () => state.trip.stops.length >= 2;
+
+function dims() { const [w, h] = state.settings.format.split('x').map(Number); return { W: w, H: h }; }
+function fovy() { const { W, H } = dims(); return H >= W ? FOVY_DEG : 34; }
+function overlayOpts() {
+  const s = state.settings;
+  return { showTitle: s.showTitle, showDistance: s.showDistance, showCountry: s.showCountry, showStats: s.showStats, attribution: s.attribution, watermark: (s.watermark || '').trim(), credit: themeOf(s.mapTheme).credit, ink: themeOf(s.mapTheme).ink, labels: labelOpts(), accent: accentColor(), overlayStars: OVERLAY_STARS.has(s.background || 'auto') };
+}
+function toast(msg) {
+  const el = $('toast'); el.textContent = msg; el.hidden = false;
+  el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 1900);
+}
+
+// ================= PANELS =================
+function showPane(name) {
+  document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === name));
+  document.querySelectorAll('.rail-btn[data-panel]').forEach((b) => b.classList.toggle('active', b.dataset.panel === name));
+  const wasCollapsed = $('app').classList.contains('collapsed');
+  $('app').classList.remove('collapsed'); $('expandBtn').hidden = true;
+  if (wasCollapsed) setTimeout(layout, 360);
+  updateCoach();
+}
+function focusAdd() {
+  showPane('route');
+  const a = $('addbar'); a.classList.remove('pulse'); void a.offsetWidth; a.classList.add('pulse');
+  $('search').focus();
+}
+
+// ================= LAYOUT =================
+function layout() {
+  const { W, H } = dims();
+  const st = $('stage');
+  const availW = st.clientWidth - 220, availH = st.clientHeight - 8;
+  const s = Math.max(0.05, Math.min(availW / W, availH / H)) * state.zoom;
+  const fr = $('frame');
+  fr.style.width = W + 'px'; fr.style.height = H + 'px';
+  // pinned to the top edge like an editor canvas; zooming grows it downward/centred
+  const y = state.zoom > 1 ? (-H * s) / 2 : -st.clientHeight / 2;
+  fr.style.transform = `translate(${(-W * s) / 2}px, ${y}px) scale(${s})`;
+  fr.style.borderRadius = `0 0 ${22 / s}px ${22 / s}px`;
+  updateCoach();
+}
+function applyFormat() {
+  const { W, H } = dims();
+  const o = $('overlay');
+  o.width = W; o.height = H; o.style.width = W + 'px'; o.style.height = H + 'px';
+  const b = $('bgcanvas'); b.width = W; b.height = H; b.style.width = W + 'px'; b.style.height = H + 'px';
+  scene.setSize(W, H, fovy());
+  $('formatName').textContent = FORMATS[state.settings.format];
+  layout();
+}
+
+// ================= BUILD =================
+let rebuildTimer = null;
+function scheduleRebuild() { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(rebuild, 180); }
+function rebuild() {
+  ensureRoutes();
+  const { W, H } = dims();
+  const settings = { ...state.settings, width: W, height: H, fovy: fovy(), routePalette: routePalette(state.settings.routeColor) };
+  applyLook();
+  state.tl = buildTimeline(state.trip, settings, state.countryByIso);
+  scene.buildTrip(state.tl, state.countryByIso, Math.min(W, H) / 1080);
+  overlay.reset();
+  for (const p of state.tl.places) loadFlag(p.cc);
+  if (!ready()) { state.t = 1.7; setPlaying(false); }
+  state.t = Math.min(state.t, state.tl.duration);
+  $('previewEmpty').hidden = ready();
+  const pending = state.tl.stats.pending;
+  $('renderBtn').disabled = !ready() || pending > 0;
+  $('renderBtn').title = pending ? `Waiting for ${pending} road route${pending > 1 ? 's' : ''}…` : '';
+  $('renderBtn').classList.toggle('ready', ready() && !localStorage.getItem('getaway.rendered'));
+  const badge = $('routeBadge');
+  if (badge.textContent !== String(state.trip.stops.length)) { badge.textContent = state.trip.stops.length; badge.classList.remove('bump'); void badge.offsetWidth; badge.classList.add('bump'); }
+  store.save();
+  buildChapters();
+  renderRoute();
+  updateRouteStatus();
+  renderScrub();
+  drawFrame(state.t, 0);
+  updateTime();
+  updateCoach();
+}
+
+// ================= RENDER LOOP =================
+function drawFrame(t, dt, ctx = octx, clear = true) {
+  const tl = state.tl; if (!tl) return;
+  scene.vehicles3d = state.settings.models3d !== false;
+  scene.applyCamera(t); scene.applyAnimation(t); scene.render();
+  if (ctx === octx) drawBackground(bctx, t);
+  if (clear) ctx.clearRect(0, 0, tl.W, tl.H);
+  overlay.draw(ctx, t, dt, tl, scene, overlayOpts());
+}
+let lastNow = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
+  lastNow = now;
+  if (state.exporting) return;
+  if (state.playing) {
+    state.t += dt;
+    if (state.t >= state.tl.duration) { state.t = state.tl.duration; setPlaying(false); }
+    drawFrame(state.t, dt); updateTime();
+  } else if (scene && state.tl && !scene.isSettled()) drawFrame(state.t, 0);
+}
+function setPlaying(p) {
+  if (p && !ready()) { focusAdd(); toast('Add at least two places first'); return; }
+  if (p && state.t >= state.tl.duration - 0.01) { state.t = 0; overlay.reset(); }
+  state.playing = p;
+  $('playBtn').classList.toggle('playing', p);
+}
+function seek(t) { if (!state.tl) return; state.t = Math.max(0, Math.min(state.tl.duration, t)); drawFrame(state.t, 0); updateTime(); }
+function updateTime() {
+  const d = state.tl ? state.tl.duration : 0;
+  $('time').textContent = `${mmss(state.t)} / ${mmss(d)}`;
+  const p = d ? (state.t / d) * 100 : 0;
+  $('scrubFill').style.width = p + '%';
+  $('scrubKnob').style.left = p + '%';
+  syncChapter();
+}
+
+// ================= CHAPTERS =================
+// Intro → one chapter per arrival (the flight into that city + its dwell) → Outro.
+const CH_W = 180;
+function buildChapters() {
+  const tl = state.tl, ch = [];
+  if (!tl) return;
+  const legs = tl.legs;
+  if (!legs.length) ch.push({ name: 'Intro', t0: 0, t1: tl.duration, kind: 'intro' });
+  else {
+    ch.push({ name: 'Intro', t0: 0, t1: legs[0].t0, kind: 'intro', stop: 0 });
+    legs.forEach((l, i) => ch.push({ name: tl.places[l.b].name, t0: l.t0, t1: legs[i + 1] ? legs[i + 1].t0 : tl.outroStart, kind: 'leg', color: l.color, leg: i, stop: i + 1 }));
+    ch.push({ name: 'Outro · stats', t0: tl.outroStart, t1: tl.duration, kind: 'outro' });
+  }
+  state.chapters = ch; state.chIdx = -1;
+  const track = $('chTrack');
+  track.innerHTML = ch.map((c, i) => `<div class="ch ${c.kind}" data-i="${i}" style="--c:${c.color || '#7d828b'}"><span class="lbl">${esc(c.name)}</span><span class="bar"></span>${c.kind !== 'outro' ? '<span class="dot"></span>' : ''}</div>`).join('');
+  track.querySelectorAll('.ch').forEach((el) => el.addEventListener('click', () => { setPlaying(false); seekChapter(+el.dataset.i); }));
+  syncChapter(true);
+}
+function chapterAt(t) { const c = state.chapters; for (let i = c.length - 1; i >= 0; i--) if (t >= c[i].t0 - 1e-6) return i; return 0; }
+function seekChapter(i) {
+  const c = state.chapters[Math.max(0, Math.min(state.chapters.length - 1, i))]; if (!c) return;
+  const tl = state.tl; // land on the arrival moment: the frame people recognise
+  seek(c.kind === 'leg' ? tl.legs[c.leg].t1 + 0.05 : c.kind === 'outro' ? tl.statsStart + 0.9 : Math.min(1.6, tl.introLen * 0.6));
+}
+function syncChapter(force) {
+  const i = chapterAt(state.t);
+  if (i === state.chIdx && !force) return;
+  state.chIdx = i;
+  const c = state.chapters[i]; if (!c) return;
+  $('chName').textContent = c.kind === 'leg' ? `To ${c.name}` : c.name;
+  $('chLen').textContent = (c.t1 - c.t0).toFixed(1) + ' s';
+  $('chTrack').querySelectorAll('.ch').forEach((el, k) => el.classList.toggle('current', k === i));
+  $('chTrack').style.transform = `translateX(${-(i + 0.5) * CH_W}px)`;
+  document.querySelectorAll('.stop.current, .hop.current').forEach((e) => e.classList.remove('current'));
+  if (c.stop !== undefined) document.querySelector(`.stop[data-i="${c.stop}"]`)?.classList.add('current');
+  if (c.kind === 'leg') document.querySelector(`.hop[data-leg="${c.leg}"]`)?.classList.add('current');
+  if (state.playing) document.querySelector('.stop.current')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function renderScrub() {
+  const tl = state.tl, d = tl.duration;
+  $('scrubDots').innerHTML = tl.legs.map((l) => `<i style="left:${(l.t1 / d) * 100}%"></i>`).join('');
+}
+function bindScrub() {
+  const el = $('scrub');
+  const tAt = (e) => { const r = el.getBoundingClientRect(); return ((e.clientX - r.left) / r.width) * state.tl.duration; };
+  let drag = false;
+  el.addEventListener('pointerdown', (e) => { if (state.exporting) return; drag = true; el.setPointerCapture(e.pointerId); setPlaying(false); seek(tAt(e)); });
+  el.addEventListener('pointermove', (e) => drag && seek(tAt(e)));
+  el.addEventListener('pointerup', () => (drag = false));
+  $('prevCh').addEventListener('click', () => { setPlaying(false); seekChapter(state.chIdx - 1); });
+  $('nextCh').addEventListener('click', () => { setPlaying(false); seekChapter(state.chIdx + 1); });
+  $('focusBtn').addEventListener('click', () => { setPlaying(false); seekChapter(state.chIdx); });
+  let wheelT = 0;
+  $('chStrip').addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const now = performance.now(); if (now - wheelT < 220) return; wheelT = now;
+    setPlaying(false); seekChapter(state.chIdx + Math.sign(e.deltaY || e.deltaX));
+  }, { passive: false });
+}
+
+// ================= ROUTE LIST =================
+let dragIdx = null;
+function arrivalTime(i) {
+  const tl = state.tl; if (!tl) return 0;
+  if (i === 0) return tl.legs[0] ? tl.legs[0].t0 : 0;
+  return tl.legs[i - 1] ? tl.legs[i - 1].t1 : 0;
+}
+function renderRoute() {
+  const list = $('route'), stops = state.trip.stops;
+  $('routeEmpty').hidden = stops.length > 0;
+  const html = [];
+  stops.forEach((s, i) => {
+    if (i > 0) {
+      const p = stops[i - 1], km = distanceKm(p.lon, p.lat, s.lon, s.lat);
+      const leg = state.tl?.legs[i - 1];
+      const color = leg?.color || PALETTE[(i - 1) % PALETTE.length];
+      const J = state.settings.style === 'journey';
+      const mode = J ? (MODES[s.mode] ? s.mode : defaultMode(km)) : 'plane';
+      const shownKm = leg ? leg.km : km;
+      const icon = mode === 'plane' ? '<svg viewBox="0 0 100 100"><use href="#i-plane"/></svg>' : `<span class="emo">${MODES[mode].emoji}</span>`;
+      const status = leg?.pending ? '<span class="routing">routing…</span>' : '';
+      html.push(`<li class="hop" data-leg="${i - 1}" data-stop="${i}" style="--c:${color}" title="Play this leg"><button class="hop-plane ${J ? 'pick' : ''}" data-stop="${i}" title="${J ? 'Change transport: ' + MODES[mode].label : 'Flight'}">${icon}</button><span class="km">${fmtKm(shownKm)}<small> km</small></span>${status}${leg ? `<span class="dur">▶ ${leg.dur.toFixed(1)} s</span>` : ''}</li>`);
+    }
+    html.push(`<li class="stop" data-i="${i}" style="animation-delay:${Math.min(i * 22, 260)}ms">
+      <div class="stop-chip" draggable="true" title="Drag to reorder · click to preview">
+        <span class="stop-num">${i + 1}</span>
+        ${s.cc ? `<img class="stop-flag" alt="" src="${flagUrl(s.cc)}">` : '<span class="stop-flag none"></span>'}
+        <input class="stop-name" value="${esc(s.name)}" aria-label="Place name" spellcheck="false" />
+      </div>
+      <span class="stop-time">${ready() ? mmss(arrivalTime(i)) : ''}</span>
+      <span class="stop-tools">
+        <button data-a="up" title="Move up"><svg viewBox="0 0 24 24" style="transform:rotate(90deg)"><use href="#i-chev"/></svg></button>
+        <button data-a="down" title="Move down"><svg viewBox="0 0 24 24" style="transform:rotate(-90deg)"><use href="#i-chev"/></svg></button>
+        <button data-a="del" class="del" title="Remove"><svg viewBox="0 0 24 24"><use href="#i-trash"/></svg></button>
+      </span>
+    </li>`);
+  });
+  if (stops.length === 1) html.push(`<li class="route-next">✈️ <span>Nice. Now add <b>where you went next</b>.</span></li>`);
+  list.innerHTML = html.join('');
+
+  list.querySelectorAll('.hop-plane.pick').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); openModeMenu(b, +b.dataset.stop); }));
+  list.querySelectorAll('.hop').forEach((h) => h.addEventListener('click', () => {
+    const l = state.tl.legs[+h.dataset.leg]; if (!l) return;
+    seek(l.t0 - 0.15); setPlaying(true);
+  }));
+  list.querySelectorAll('.stop').forEach((li) => {
+    const i = +li.dataset.i, s = stops[i];
+    const input = li.querySelector('.stop-name');
+    input.addEventListener('change', () => { s.name = input.value.trim() || s.name; scheduleRebuild(); });
+    input.addEventListener('keydown', (e) => e.key === 'Enter' && input.blur());
+    li.querySelector('.stop-chip').addEventListener('click', (e) => {
+      if (e.target === input || !ready()) return;
+      setPlaying(false); seek(i === 0 ? 1.6 : arrivalTime(i) + 0.05);
+    });
+    li.querySelectorAll('.stop-tools button').forEach((b) => b.addEventListener('click', () => {
+      const a = b.dataset.a;
+      if (a === 'del') { stops.splice(i, 1); toast(`Removed ${s.name}`); }
+      if (a === 'up' && i > 0) [stops[i - 1], stops[i]] = [stops[i], stops[i - 1]];
+      if (a === 'down' && i < stops.length - 1) [stops[i + 1], stops[i]] = [stops[i], stops[i + 1]];
+      rebuild();
+    }));
+    const chip = li.querySelector('.stop-chip');
+    chip.addEventListener('dragstart', (e) => { dragIdx = i; li.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.name); });
+    chip.addEventListener('dragend', () => { dragIdx = null; list.querySelectorAll('.stop').forEach((t) => t.classList.remove('dragging', 'drop-before', 'drop-after')); });
+    li.addEventListener('dragover', (e) => {
+      if (dragIdx === null) return;
+      e.preventDefault();
+      const r = li.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
+      li.classList.toggle('drop-after', after); li.classList.toggle('drop-before', !after);
+    });
+    li.addEventListener('dragleave', () => li.classList.remove('drop-before', 'drop-after'));
+    li.addEventListener('drop', (e) => {
+      e.preventDefault(); if (dragIdx === null) return;
+      const r = li.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
+      const [moved] = stops.splice(dragIdx, 1);
+      let to = i + (after ? 1 : 0); if (dragIdx < to) to--;
+      stops.splice(to, 0, moved);
+      rebuild();
+    });
+  });
+  state.chIdx = -1; syncChapter(true);
+}
+
+// ================= TRANSPORT MODES & ROUTING =================
+function openModeMenu(anchor, stopIdx) {
+  document.getElementById('modeMenu')?.remove();
+  const s = state.trip.stops[stopIdx];
+  const p = state.trip.stops[stopIdx - 1];
+  const km = distanceKm(p.lon, p.lat, s.lon, s.lat);
+  const cur = MODES[s.mode] ? s.mode : defaultMode(km);
+  const m = document.createElement('div');
+  m.id = 'modeMenu'; m.className = 'mode-menu';
+  m.innerHTML = `<div class="mm-title">${esc(p.name)} → ${esc(s.name)}</div>` + MODE_ORDER.map((k) => `<button data-m="${k}" class="${k === cur ? 'on' : ''}"><span>${MODES[k].emoji}</span>${MODES[k].label}</button>`).join('');
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.left = r.right + 8 + 'px';
+  m.style.top = Math.min(window.innerHeight - m.offsetHeight - 10, r.top - 10) + 'px';
+  m.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    s.mode = b.dataset.m; m.remove();
+    rebuild();
+    const l = state.tl.legs[stopIdx - 1]; if (l) { seek(l.t0 - 0.15); setPlaying(true); }
+  });
+  setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }), 0);
+}
+
+// Fetch road / trail geometry for ground legs in the background (one request at a time,
+// gentle on the free routing service). Results are stored on the stop, so exports never wait.
+let routing = false;
+async function ensureRoutes() {
+  if (routing || state.settings.style !== 'journey') return;
+  routing = true;
+  try {
+    for (;;) {
+      const stops = state.trip.stops;
+      let job = null;
+      for (let i = 1; i < stops.length; i++) {
+        const a = stops[i - 1], b = stops[i];
+        const km = distanceKm(a.lon, a.lat, b.lon, b.lat);
+        const mode = MODES[b.mode] ? b.mode : defaultMode(km);
+        if (!MODES[mode].profile || km < 0.5) continue;
+        const key = routeKey(a, b, mode);
+        if (b.route && b.route.key === key) continue;
+        job = { a, b, mode, key }; break;
+      }
+      if (!job) break;
+      updateRouteStatus();
+      try {
+        const r = await fetchRoute(job.a, job.b, job.mode);
+        job.b.route = { key: job.key, coords: r.coords, km: +r.km.toFixed(2) };
+      } catch (err) {
+        // no road (open sea etc.): fall back to a straight line and remember not to retry
+        job.b.route = { key: job.key, failed: true };
+        if (String(err.message).includes('NoRoute')) toast(`No road to ${job.b.name}: drawn as a straight line (try Ferry)`);
+      }
+      clearTimeout(rebuildTimer); rebuildTimer = setTimeout(rebuild, 700);
+      await new Promise((r) => setTimeout(r, 120));
+    }
+  } finally { routing = false; updateRouteStatus(); }
+}
+function updateRouteStatus() {
+  const n = state.tl?.stats.pending || 0;
+  const el = $('routeStatus');
+  if (el) { el.hidden = !(routing && n); el.textContent = `Finding roads… ${n} left`; }
+}
+
+function addStop(s) {
+  const f = state.countries ? findCountry(state.countries, s.lon, s.lat) : null;
+  if (f && f.properties.iso && f.properties.iso !== '-99') { s.cc = f.properties.iso; s.country = s.country || f.properties.name; }
+  s.cc = (s.cc || '').toUpperCase();
+  const prev = state.trip.stops[state.trip.stops.length - 1];
+  if (prev && Math.abs(prev.lat - s.lat) < 1e-4 && Math.abs(prev.lon - s.lon) < 1e-4) { toast(`You're already in ${s.name}`); return; }
+  if (prev && state.settings.style === 'journey') s.mode = defaultMode(distanceKm(prev.lon, prev.lat, s.lon, s.lat));
+  state.trip.stops.push(s);
+  const n = state.trip.stops.length;
+  rebuild();
+  toast(n === 1 ? `Starting in ${s.name}` : `✈  Flight to ${s.name} added`);
+  if (n >= 2) { const l = state.tl.legs[n - 2]; seek(l.t0 - 0.2); setPlaying(true); } // show the new flight right away
+  requestAnimationFrame(() => { const p = $('route').closest('.pane'); p.scrollTop = p.scrollHeight; });
+}
+
+let searchTimer = null, searchSeq = 0, activeRes = 0, lastResults = [];
+function setupSearch() {
+  const input = $('search'), box = $('results'), bar = $('addbar');
+  const close = () => box.classList.remove('open');
+  const highlight = () => box.querySelectorAll('.res').forEach((r, k) => r.classList.toggle('active', k === activeRes));
+  const pick = (k) => {
+    const res = lastResults[k]; if (!res) return;
+    addStop({ name: res.name, lat: res.latitude, lon: res.longitude, cc: res.country_code, country: res.country });
+    input.value = ''; bar.classList.remove('has-q'); close(); input.focus();
+  };
+  input.addEventListener('focus', () => { bar.classList.add('focus'); if (document.querySelector('.pane.active')?.dataset.pane !== 'route') showPane('route'); });
+  input.addEventListener('blur', () => { bar.classList.remove('focus'); setTimeout(close, 140); });
+  input.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    const q = input.value.trim();
+    bar.classList.toggle('has-q', q.length > 0);
+    if (q.length < 2) { close(); return; }
+    searchTimer = setTimeout(async () => {
+      const seq = ++searchSeq;
+      try {
+        const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`);
+        const j = await r.json();
+        if (seq !== searchSeq) return;
+        lastResults = j.results || []; activeRes = 0;
+        box.innerHTML = lastResults.length
+          ? lastResults.map((res, k) => `<div class="res" data-k="${k}"><img alt="" src="${flagUrl(res.country_code)}"><div><b>${esc(res.name)}</b><small>${esc([res.admin1, res.country].filter(Boolean).join(', '))}</small></div><span class="add">${k === 0 ? '↵ ADD' : 'ADD'}</span></div>`).join('')
+          : `<div class="res-empty">No places found for “${esc(q)}”</div>`;
+        box.querySelectorAll('.res').forEach((el) => {
+          el.addEventListener('mousedown', (e) => { e.preventDefault(); pick(+el.dataset.k); });
+          el.addEventListener('mouseenter', () => { activeRes = +el.dataset.k; highlight(); });
+        });
+        highlight(); box.classList.add('open');
+      } catch (_) { box.innerHTML = '<div class="res-empty">Search is offline. Check your connection.</div>'; box.classList.add('open'); }
+    }, 170);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { activeRes = Math.min(activeRes + 1, lastResults.length - 1); highlight(); e.preventDefault(); }
+    if (e.key === 'ArrowUp') { activeRes = Math.max(activeRes - 1, 0); highlight(); e.preventDefault(); }
+    if (e.key === 'Enter' && box.classList.contains('open')) pick(activeRes);
+    if (e.key === 'Escape') { close(); input.blur(); }
+  });
+  $('addGo').addEventListener('click', () => (box.classList.contains('open') ? pick(activeRes) : focusAdd()));
+}
+
+// ================= COACH MARK =================
+// One hint at a time, always pointing at the next thing to do.
+function updateCoach() {
+  let el = document.getElementById('coach');
+  const n = state.trip.stops.length;
+  let msg = null, target = null, dir = 'down';
+  const modalOpen = !$('helpModal').hidden || !$('renderModal').hidden;
+  const collapsed = $('app').classList.contains('collapsed');
+  if (!modalOpen && !state.exporting) {
+    if (n === 0 && !collapsed) { msg = '① Start here: type the first place you visited'; target = $('addbar'); }
+    else if (n === 1 && !collapsed) { msg = '② Now add your next stop'; target = $('addbar'); }
+    else if (n >= 2 && !localStorage.getItem('getaway.rendered')) { msg = '③ Happy with it? Render your video'; target = $('renderBtn'); dir = 'up'; }
+  }
+  if (!msg) { el?.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'coach'; document.body.appendChild(el); }
+  el.className = 'coach ' + dir;
+  el.textContent = msg;
+  const r = target.getBoundingClientRect();
+  if (dir === 'down') { el.style.left = r.left + 14 + 'px'; el.style.right = 'auto'; el.style.top = r.top - 54 + 'px'; }
+  else { el.style.left = 'auto'; el.style.right = window.innerWidth - r.right + 'px'; el.style.top = r.bottom + 14 + 'px'; }
+}
+
+// ================= OPTIONS =================
+function setRangeFill(el) { el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min)) * 100 + '%'); }
+// ================= LOOK: map theme, route colour, line thickness =================
+function applyLook() {
+  const s = state.settings;
+  scene.setMapTheme(s.mapTheme);
+  scene.lineScale = s.lineWidth || 1;
+  scene.lineStyle = s.lineStyle || 'line';
+  const hl = hlOpts();
+  scene.hlOpts = hl;
+  // highlight colour: picked, else a single route colour (one accent for the video), else the theme's
+  const solid = /^#/.test(s.routeColor || '') ? s.routeColor : null;
+  scene.setHighlight(hl.color && hl.color !== 'auto' ? hl.color : solid);
+  $('themePillName').textContent = themeOf(s.mapTheme).name;
+}
+const LOOK_DEFAULTS = { mapTheme: 'satellite', routeColor: 'auto', lineWidth: 1, highlight: true, hl: null, lineStyle: 'line', labels: null, background: 'auto' };
+const labelOpts = () => ({ ...LABEL_DEFAULTS, ...(state.settings.labels || {}) });
+// the video's accent: a single route colour if chosen, else brand blue (used by the "Colour" label style)
+function accentColor() {
+  const pal = routePalette(state.settings.routeColor);
+  return pal && pal.length === 1 ? pal[0] : '#1557FF';
+}
+// label fonts are web fonts: make sure the chosen one is loaded before drawing (and exporting)
+function ensureLabelFont() {
+  const f = LABEL_FONTS[labelOpts().font] || LABEL_FONTS.inter;
+  const css = `${f.weight} 40px ${f.family}`;
+  if (document.fonts.check(css)) return Promise.resolve();
+  return document.fonts.load(css).then(() => drawFrame(state.t, 0)).catch(() => {});
+}
+// country highlight options; older projects only had an on/off switch
+function hlOpts() {
+  const s = state.settings;
+  const hl = { ...HL_DEFAULTS, color: 'auto', ...(s.hl || {}) };
+  if (!s.hl && s.highlight === false) hl.mode = 'off';
+  return hl;
+}
+function routeColorLabel(rc) {
+  if (!rc || rc === 'auto') return state.settings.style === 'journey' ? 'Auto · blue' : 'Auto · rainbow';
+  if (ROUTE_PALETTES[rc]) return ROUTE_PALETTES[rc].name;
+  return rc.toUpperCase();
+}
+function bindLook() {
+  const s = state.settings;
+  const grid = $('themes');
+  grid.innerHTML = MAP_THEMES.map((th) => {
+    const far = th.far && (th.far.recap || th.far);
+    const g = far ? far.grade : th.grade && (th.grade.recap || th.grade);
+    const filter = g ? `saturate(${g.saturation ?? 1}) contrast(${g.contrast ?? 1}) brightness(${g.brightness ?? 1})` : '';
+    const tint = th.tint ? `<i style="background:${th.tint.color};opacity:${th.tint.alpha}"></i>` : '';
+    return `<button class="theme" data-theme="${th.id}" title="${esc(th.blurb)}"><div class="tt"><img src="${themeThumb(th)}" alt="" loading="lazy" style="filter:${filter}" />${tint}</div><b>${esc(th.name)}</b><small>${esc(th.blurb)}</small></button>`;
+  }).join('');
+  const markTheme = () => {
+    grid.querySelectorAll('.theme').forEach((b) => b.classList.toggle('on', b.dataset.theme === s.mapTheme));
+    $('themeName').textContent = themeOf(s.mapTheme).name;
+  };
+  grid.addEventListener('click', (e) => {
+    const b = e.target.closest('.theme'); if (!b) return;
+    s.mapTheme = b.dataset.theme; markTheme(); applyLook(); store.save(); paintLineStyles(); paintLabels(); paintBackgrounds();
+    if (ready()) { setPlaying(false); seek(state.t); } else drawFrame(state.t, 0);
+  });
+  const sw = $('routeColors');
+  const pal = (c) => `linear-gradient(135deg, ${c.map((x, i) => `${x} ${(i / c.length) * 100}% ${((i + 1) / c.length) * 100}%`).join(', ')})`;
+  sw.innerHTML = '<button class="swatch auto" data-rc="auto">Auto</button>'
+    + Object.entries(ROUTE_PALETTES).map(([id, p]) => `<button class="swatch" data-rc="${id}" title="${p.name}" style="background:${pal(p.colors)}"></button>`).join('')
+    + '<hr/>' + ROUTE_SOLIDS.map((c) => `<button class="swatch" data-rc="${c}" title="${c}" style="background:${c}"></button>`).join('')
+    + '<label class="swatch custom" title="Pick any colour"><input type="color" id="routeCustom" /></label>';
+  const markColor = () => {
+    let hit = false;
+    sw.querySelectorAll('[data-rc]').forEach((b) => { const on = b.dataset.rc.toLowerCase() === (s.routeColor || 'auto').toLowerCase(); b.classList.toggle('on', on); hit ||= on; });
+    sw.querySelector('.custom').classList.toggle('on', !hit);
+    if (!hit) sw.querySelector('.custom').style.background = s.routeColor;
+    $('routeColorName').textContent = routeColorLabel(s.routeColor);
+  };
+  const setColor = (rc) => {
+    s.routeColor = rc; markColor(); applyLook(); paintLineStyles(); paintLabels();
+    const t = state.t; rebuild(); if (ready()) { setPlaying(false); seek(Math.max(t, state.tl.legs[0]?.t1 ?? t)); }
+  };
+  sw.addEventListener('click', (e) => { const b = e.target.closest('[data-rc]'); if (b) setColor(b.dataset.rc); });
+  $('routeCustom').addEventListener('input', (e) => setColor(e.target.value));
+  const lw = $('lineWidth');
+  const lwText = (v) => (v < 0.75 ? 'Thin' : v < 1.25 ? 'Regular' : v < 1.8 ? 'Bold' : 'Extra bold') + ` · ${Math.round(v * 100)}%`;
+  lw.value = s.lineWidth || 1; $('lineWidthVal').textContent = lwText(+lw.value);
+  lw.addEventListener('input', () => {
+    s.lineWidth = +lw.value; $('lineWidthVal').textContent = lwText(s.lineWidth);
+    if (ready() && state.t < (state.tl.legs[0]?.t1 ?? 0)) state.t = state.tl.legs[Math.min(1, state.tl.legs.length - 1)].t1;
+    setPlaying(false); scheduleRebuild();
+  });
+  bindHighlight();
+  bindBackgrounds();
+  bindLineStyles();
+  bindLabels();
+  $('lookReset').addEventListener('click', () => {
+    Object.assign(s, LOOK_DEFAULTS);
+    lw.value = 1; $('lineWidthVal').textContent = lwText(1);
+    markTheme(); syncHighlight(); setColor('auto'); paintBackgrounds();
+    toast('Look reset to Satellite, auto colours');
+  });
+  $('themePill').addEventListener('click', () => showPane('look'));
+  markTheme(); markColor();
+  // every slider paints its blue fill up to the knob
+  const fillAll = () => document.querySelectorAll('.pane input[type=range]').forEach(setRangeFill);
+  document.addEventListener('input', (e) => { if (e.target.matches?.('input[type=range]')) setRangeFill(e.target); });
+  $('lookReset').addEventListener('click', () => setTimeout(fillAll));
+  fillAll();
+}
+
+// ---- space background (drawn under the transparent globe canvas) ----
+function drawBackground(ctx, t) {
+  const tl = state.tl; if (!tl) return;
+  spaceBg.draw(ctx, t, scene, tl.W, tl.H, state.settings.background || 'auto', scene.bgFill);
+}
+let paintBackgrounds = () => {};
+function bindBackgrounds() {
+  const s = state.settings, box = $('bgs');
+  box.innerHTML = BACKGROUNDS.map((b) => `<button class="lcard" data-bg="${b.id}" title="${esc(b.blurb)}"><div class="lt"><canvas width="180" height="240"></canvas></div><b>${esc(b.name)}</b></button>`).join('');
+  let painted = '';
+  paintBackgrounds = () => {
+    const cur = s.background || 'auto';
+    box.querySelectorAll('.lcard').forEach((b) => b.classList.toggle('on', b.dataset.bg === cur));
+    $('bgName').textContent = (BACKGROUNDS.find((b) => b.id === cur) || BACKGROUNDS[0]).name;
+    const key = String(scene.bgFill);
+    if (painted === key) return;
+    painted = key;
+    box.querySelectorAll('.lcard').forEach((b) => spaceBg.preview(b.querySelector('canvas'), b.dataset.bg, scene.bgFill));
+  };
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('.lcard'); if (!b) return;
+    s.background = b.dataset.bg; paintBackgrounds(); store.save();
+    // show it on a moment where the globe is small: the opening shot
+    if (ready()) { setPlaying(false); seek(Math.min(state.t, 1.4)); } else drawFrame(state.t, 0);
+  });
+  paintBackgrounds();
+}
+
+// ---- line styles ----
+function firstRouteColor() {
+  const pal = routePalette(state.settings.routeColor);
+  return pal ? pal[0] : state.settings.style === 'journey' ? '#3D8BF7' : PALETTE[0];
+}
+function drawLinePreview(cv, style, color) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  const a = [W * 0.1, H * 0.78], c = [W * 0.48, H * 0.02], b = [W * 0.84, H * 0.5];
+  const path = () => { g.beginPath(); g.moveTo(...a); g.quadraticCurveTo(...c, ...b); };
+  g.lineCap = 'round';
+  if (style === 'line') { g.lineWidth = 7; g.strokeStyle = 'rgba(0,0,0,.25)'; path(); g.stroke(); g.lineWidth = 5; g.strokeStyle = color; path(); g.stroke(); }
+  if (style === 'neon') { g.shadowColor = color; g.shadowBlur = 14; g.lineWidth = 7; g.strokeStyle = color; path(); g.stroke(); g.shadowBlur = 6; g.shadowColor = '#fff'; g.lineWidth = 2.5; g.strokeStyle = '#fff'; path(); g.stroke(); g.shadowBlur = 0; }
+  if (style === 'progress') { g.lineWidth = 6; g.strokeStyle = color; path(); g.stroke(); g.setLineDash([7, 7]); g.lineWidth = 3.5; g.strokeStyle = 'rgba(255,255,255,.9)'; path(); g.stroke(); g.setLineDash([]); }
+  if (style === 'contrail') { const gr = g.createLinearGradient(a[0], 0, b[0], 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.45, 'rgba(255,255,255,.15)'); gr.addColorStop(1, 'rgba(255,255,255,.95)'); g.shadowColor = 'rgba(255,255,255,.8)'; g.shadowBlur = 8; g.lineWidth = 6; g.strokeStyle = gr; path(); g.stroke(); g.shadowBlur = 0; }
+  if (style === 'dashed') { g.setLineDash([11, 8]); g.lineWidth = 4.5; g.strokeStyle = color; path(); g.stroke(); g.setLineDash([]); }
+  // little plane at the head
+  g.save(); g.translate(...b); g.rotate(Math.atan2(b[1] - c[1], b[0] - c[0]));
+  g.fillStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 3;
+  g.beginPath(); g.moveTo(9, 0); g.lineTo(-7, -2); g.lineTo(-7, 2); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(1, 0); g.lineTo(-4, -9); g.lineTo(-6, -9); g.lineTo(-3, 0); g.lineTo(-6, 9); g.lineTo(-4, 9); g.closePath(); g.fill();
+  g.restore();
+  // origin dot
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(...a, 4, 0, Math.PI * 2); g.fill();
+}
+let paintLineStyles = () => {};
+function bindLineStyles() {
+  const s = state.settings, box = $('lineStyles');
+  box.innerHTML = LINE_STYLES.map((ls) => `<button class="lcard" data-ls="${ls.id}"><div class="lt"><canvas width="220" height="105"></canvas></div><b>${ls.name}</b></button>`).join('');
+  paintLineStyles = () => {
+    const col = firstRouteColor(), thumb = `url(${themeThumb(themeOf(s.mapTheme))})`;
+    box.querySelectorAll('.lcard').forEach((b) => {
+      b.classList.toggle('on', b.dataset.ls === (s.lineStyle || 'line'));
+      b.querySelector('.lt').style.backgroundImage = thumb;
+      drawLinePreview(b.querySelector('canvas'), b.dataset.ls, col);
+    });
+    $('lineStyleName').textContent = (LINE_STYLES.find((x) => x.id === (s.lineStyle || 'line')) || LINE_STYLES[0]).name;
+  };
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('.lcard'); if (!b) return;
+    s.lineStyle = b.dataset.ls; paintLineStyles(); applyLook();
+    rebuild();
+    if (ready()) { const L = state.tl.legs[Math.min(2, state.tl.legs.length - 1)]; setPlaying(false); seek(L.t0 + (L.t1 - L.t0) * 0.7); }
+  });
+  paintLineStyles();
+}
+
+// ---- city labels ----
+let paintLabels = () => {};
+function bindLabels() {
+  const s = state.settings, box = $('labelStyles'), fonts = $('labelFonts');
+  const set = (patch) => {
+    s.labels = { ...labelOpts(), ...patch };
+    paintLabels(); store.save();
+    ensureLabelFont().then(() => paintLabels());
+    if (ready()) { setPlaying(false); const L = state.tl.legs[0]; seek(Math.max(state.t, L ? L.t1 + 0.3 : state.t)); } else drawFrame(state.t, 0);
+  };
+  box.innerHTML = LABEL_STYLES.map((ls) => `<button class="lcard" data-lb="${ls.id}"><div class="lt"><canvas width="200" height="138"></canvas></div><b>${ls.name}</b></button>`).join('');
+  fonts.innerHTML = Object.entries(LABEL_FONTS).map(([id, f]) => `<button data-font="${id}" style="font-family:${f.family.replace(/"/g, "'")};font-weight:${f.weight}">${f.name}</button>`).join('');
+  box.addEventListener('click', (e) => { const b = e.target.closest('.lcard'); if (b) set({ style: b.dataset.lb }); });
+  fonts.addEventListener('click', (e) => { const b = e.target.closest('[data-font]'); if (b) set({ font: b.dataset.font }); });
+  const pct = (v) => `${Math.round(v * 100)}%`;
+  $('labelSize').addEventListener('input', (e) => { $('labelSizeVal').textContent = pct(+e.target.value); set({ size: +e.target.value }); });
+  $('labelFlag').addEventListener('change', (e) => set({ flag: e.target.checked }));
+  $('labelCaps').addEventListener('change', (e) => set({ caps: e.target.checked }));
+  paintLabels = () => {
+    const L = labelOpts(), th = themeOf(s.mapTheme), thumb = `url(${themeThumb(th)})`;
+    box.querySelectorAll('.lcard').forEach((b) => {
+      b.classList.toggle('on', b.dataset.lb === L.style);
+      b.querySelector('.lt').style.backgroundImage = thumb;
+      overlay.previewLabel(b.querySelector('canvas'), { ...L, style: b.dataset.lb === 'auto' ? (s.style === 'journey' ? 'pill' : 'shadow') : b.dataset.lb }, 'Lisbon', 'PT', th.ink);
+    });
+    fonts.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.font === L.font));
+    $('labelSize').value = L.size; $('labelSizeVal').textContent = pct(L.size); setRangeFill($('labelSize'));
+    $('labelFlag').checked = L.flag !== false; $('labelCaps').checked = !!L.caps;
+    $('labelSummary').textContent = `${(LABEL_STYLES.find((x) => x.id === L.style) || LABEL_STYLES[0]).name}, ${(LABEL_FONTS[L.font] || LABEL_FONTS.inter).name}`;
+  };
+  paintLabels();
+  // fonts for the font buttons themselves (and the previews) arrive asynchronously
+  document.fonts.ready.then(() => paintLabels());
+  Promise.all(Object.values(LABEL_FONTS).map((f) => document.fonts.load(`${f.weight} 30px ${f.family}`).catch(() => {}))).then(() => paintLabels());
+  ensureLabelFont();
+}
+
+// ---- country highlight controls ----
+const HL_MODE_NAMES = { both: 'Fill + outline', outline: 'Outline', fill: 'Fill', off: 'Off' };
+const HL_PERSIST_NAMES = { flash: 'on entry', current: 'while there', visited: 'all visited' };
+let syncHighlight = () => {};
+function bindHighlight() {
+  const s = state.settings;
+  const set = (patch, { geometry = false } = {}) => {
+    s.hl = { ...hlOpts(), ...patch };
+    syncHighlight(); applyLook();
+    if (geometry) rebuild(); else store.save();
+    previewHighlight();
+  };
+  const sw = $('hlColors');
+  sw.innerHTML = '<button class="swatch auto" data-hc="auto" title="Theme colour, or the route colour when it is a single colour">Auto</button>'
+    + ['#FFFFFF', '#84BDFF', '#1557FF', '#FFC86B', '#FF4D4D', '#22C55E', '#A855F7', '#FF5FA2', '#111827'].map((c) => `<button class="swatch" data-hc="${c}" title="${c}" style="background:${c}"></button>`).join('')
+    + '<label class="swatch custom" title="Pick any colour"><input type="color" id="hlCustom" /></label>';
+  sw.addEventListener('click', (e) => { const b = e.target.closest('[data-hc]'); if (b) set({ color: b.dataset.hc }); });
+  $('hlCustom').addEventListener('input', (e) => set({ color: e.target.value }));
+  document.querySelectorAll('#hlMode button').forEach((b) => b.addEventListener('click', () => set({ mode: b.dataset.v })));
+  document.querySelectorAll('#hlPersist button').forEach((b) => b.addEventListener('click', () => set({ persist: b.dataset.v })));
+  const pct = (v) => `${Math.round(v * 100)}%`;
+  $('hlFill').addEventListener('input', (e) => { $('hlFillVal').textContent = pct(+e.target.value); set({ fill: +e.target.value }); });
+  let wt;
+  $('hlWidth').addEventListener('input', (e) => {
+    $('hlWidthVal').textContent = pct(+e.target.value);
+    s.hl = { ...hlOpts(), width: +e.target.value }; applyLook();
+    clearTimeout(wt); wt = setTimeout(() => { rebuild(); previewHighlight(); }, 150);
+  });
+  $('hlTrace').addEventListener('change', (e) => set({ trace: e.target.checked }));
+  $('hlGlow').addEventListener('change', (e) => set({ glow: e.target.checked }, { geometry: true }));
+  syncHighlight = () => {
+    const hl = hlOpts();
+    document.querySelectorAll('#hlMode button').forEach((b) => b.classList.toggle('on', b.dataset.v === hl.mode));
+    document.querySelectorAll('#hlPersist button').forEach((b) => b.classList.toggle('on', b.dataset.v === hl.persist));
+    let hit = false;
+    sw.querySelectorAll('[data-hc]').forEach((b) => { const on = b.dataset.hc.toLowerCase() === String(hl.color).toLowerCase(); b.classList.toggle('on', on); hit ||= on; });
+    sw.querySelector('.custom').classList.toggle('on', !hit);
+    sw.querySelector('.custom').style.background = hit ? '' : hl.color;
+    $('hlFill').value = hl.fill; $('hlFillVal').textContent = pct(hl.fill);
+    $('hlWidth').value = hl.width; $('hlWidthVal').textContent = pct(hl.width);
+    setRangeFill($('hlFill')); setRangeFill($('hlWidth'));
+    $('hlTrace').checked = hl.trace !== false; $('hlGlow').checked = !!hl.glow;
+    $('hlGroup').classList.toggle('off', hl.mode === 'off');
+    $('hlFillRow').classList.toggle('hide', hl.mode === 'outline');
+    $('hlWidthRow').classList.toggle('hide', hl.mode === 'fill');
+    $('hlSwitches').classList.toggle('hide', hl.mode === 'fill');
+    $('hlSummary').textContent = hl.mode === 'off' ? 'Off' : `${HL_MODE_NAMES[hl.mode]}, ${HL_PERSIST_NAMES[hl.persist]}`;
+  };
+  syncHighlight();
+}
+// jump the preview to a moment that shows the highlight
+function previewHighlight() {
+  if (!ready()) { drawFrame(state.t, 0); return; }
+  const tl = state.tl, hl = hlOpts();
+  const seg = tl.segs.find((g, i) => i > 0 && g.cc) || tl.segs[0];
+  let t = seg ? seg.tIn + (hl.trace === false ? 0.3 : 0.55) : state.t;
+  if (hl.persist === 'visited') t = Math.max(t, tl.statsStart - 0.6);
+  else if (hl.persist === 'current' && seg) t = Math.min(seg.tOut - 0.2, seg.tIn + 1.4);
+  setPlaying(false); seek(t);
+}
+
+// ---- intro & outro ----
+// tiny looping sketches of each camera move for the picker (p = 0..1)
+function drawMotion(cv, kind, id, p) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+  g.fillStyle = '#05070d'; g.fillRect(0, 0, W, H);
+  const R = rngStars(cv);
+  for (const [x, y, a] of R) { g.fillStyle = `rgba(255,255,255,${a})`; g.fillRect(x * W, y * H, 1.2, 1.2); }
+  const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const globe = (r, rot = 0, y = cy, tilt = 1) => {
+    if (r <= 0.5) return;
+    g.save();
+    const gr = g.createRadialGradient(cx - r * 0.3, y - r * 0.3, r * 0.1, cx, y, r);
+    gr.addColorStop(0, '#3b7bd6'); gr.addColorStop(1, '#0b2350');
+    g.fillStyle = gr; g.beginPath(); g.ellipse(cx, y, r, r * tilt, 0, 0, Math.PI * 2); g.fill();
+    g.clip();
+    g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 1;
+    for (let i = 0; i < 6; i++) {
+      const ph = ((i / 6) * Math.PI + rot) % Math.PI;
+      const w = Math.abs(Math.cos(ph)) * r;
+      g.beginPath(); g.ellipse(cx, y, w, r * tilt, 0, 0, Math.PI * 2); g.stroke();
+    }
+    for (let j = -2; j <= 2; j++) { g.beginPath(); g.ellipse(cx, y + (j * r * tilt) / 3, r * Math.sqrt(1 - (j / 3) ** 2), 2, 0, 0, Math.PI * 2); g.stroke(); }
+    g.fillStyle = '#5AA9FF'; g.beginPath(); g.arc(cx + r * 0.12, y - r * 0.08 * tilt, Math.max(2, r * 0.05), 0, Math.PI * 2); g.fill();
+    g.restore();
+    g.strokeStyle = 'rgba(170,200,255,.5)'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(cx, y, r, r * tilt, 0, 0, Math.PI * 2); g.stroke();
+  };
+  const bars = (a, y = H * 0.82) => { g.globalAlpha = a; g.fillStyle = '#fff'; for (let i = 0; i < 4; i++) g.fillRect(W * (0.14 + i * 0.2), y, W * 0.12, 5); g.globalAlpha = 1; };
+  const titleBar = (a, y = cy, w = 0.5) => { g.globalAlpha = a; g.fillStyle = '#fff'; g.fillRect(cx - (W * w) / 2, y - 4, W * w, 8); g.globalAlpha = 1; };
+  const M = Math.min(W, H);
+  if (kind === 'intro') {
+    if (id === 'classic') { const r = p < 0.45 ? M * (0.6 - 0.25 * ease(p / 0.45)) : M * (0.35 + 0.9 * ease((p - 0.45) / 0.55)); globe(r); titleBar(Math.sin(Math.min(1, p / 0.5) * Math.PI) * 0.9); }
+    if (id === 'spin') { globe(M * (p < 0.65 ? 0.34 : 0.34 + 1.0 * ease((p - 0.65) / 0.35)), ease(Math.min(1, p / 0.7)) * Math.PI * 2.2); titleBar(Math.sin(Math.min(1, p / 0.6) * Math.PI) * 0.9, cy - M * 0.05, 0.45 * Math.min(1, p * 3)); }
+    if (id === 'dive') globe(M * 0.06 * Math.pow(25, ease(p)), p * 1.2);
+    if (id === 'drone') {
+      const y = cy + M * 0.25, rr = M * (0.9 - 0.45 * ease(p));
+      g.save(); g.translate(cx, y); g.rotate(-1.4 * (1 - ease(p))); g.translate(-cx, -y);
+      g.strokeStyle = 'rgba(120,170,255,.35)';
+      for (let i = -4; i <= 4; i++) { g.beginPath(); g.moveTo(cx - rr, y + i * rr * 0.12 * (0.3 + 0.7 * ease(p))); g.lineTo(cx + rr, y + i * rr * 0.12 * (0.3 + 0.7 * ease(p))); g.stroke(); g.beginPath(); g.moveTo(cx + i * rr * 0.22, y - rr * 0.5); g.lineTo(cx + i * rr * 0.22, y + rr * 0.5); g.stroke(); }
+      g.restore();
+      g.fillStyle = '#5AA9FF'; g.beginPath(); g.arc(cx, y, 4, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = Math.min(1, p * 3) * (1 - Math.max(0, (p - 0.8) * 5)); g.fillStyle = '#1557FF'; g.fillRect(W * 0.1, H * 0.72, 3, 18); g.fillStyle = '#fff'; g.fillRect(W * 0.1 + 7, H * 0.72 + 3, W * 0.4, 6); g.fillRect(W * 0.1 + 7, H * 0.72 + 12, W * 0.25, 3); g.globalAlpha = 1;
+    }
+    if (id === 'fade') { globe(M * 1.1); g.fillStyle = `rgba(0,0,0,${1 - Math.min(1, p * 1.6)})`; g.fillRect(0, 0, W, H); titleBar(Math.sin(Math.min(1, p / 0.8) * Math.PI), cy, 0.35); g.fillStyle = 'rgba(255,255,255,.7)'; const l = W * 0.12 * Math.min(1, p * 2); g.fillRect(cx - W * 0.2 - l, cy, l, 1.5); g.fillRect(cx + W * 0.2, cy, l, 1.5); }
+    if (id === 'quick') { globe(M * 1.4); g.strokeStyle = '#F28A2E'; g.lineWidth = 3; g.beginPath(); g.moveTo(cx, cy); g.quadraticCurveTo(cx + W * 0.2, cy - H * 0.3, cx + W * 0.4 * p, cy - H * 0.15 * p); g.stroke(); }
+  } else {
+    if (id === 'classic') { globe(M * (1.3 - 0.9 * ease(Math.min(1, p / 0.6)))); bars(Math.max(0, (p - 0.55) / 0.3)); }
+    if (id === 'orbit') { globe(M * (1.3 - 0.9 * ease(Math.min(1, p / 0.5))), p * 3); bars(Math.max(0, (p - 0.45) / 0.3)); }
+    if (id === 'space') { globe(M * 1.3 * Math.pow(0.1, ease(p))); bars(Math.max(0, (p - 0.5) / 0.3)); }
+    if (id === 'tilt') { g.save(); g.translate(cx, cy); g.rotate(-0.12 + p * 0.2); g.translate(-cx, -cy); globe(M * 0.9, p * 0.8, H * 1.0, 0.45); g.restore(); bars(Math.max(0, (p - 0.4) / 0.3), H * 0.2); }
+    if (id === 'fade') { globe(M * (1.2 + 0.2 * p)); g.fillStyle = `rgba(0,0,0,${Math.min(1, p * 2)})`; g.fillRect(0, 0, W, H); titleBar(Math.max(0, (p - 0.5) / 0.25), cy - 10, 0.5); g.fillStyle = '#1557FF'; g.globalAlpha = Math.max(0, (p - 0.6) / 0.2); g.fillRect(cx - 10, cy + 6, 20, 3); g.globalAlpha = 1; bars(Math.max(0, (p - 0.7) / 0.2), cy + 22); }
+  }
+}
+function rngStars(cv) {
+  if (!cv._stars) { let a = 99; const r = () => ((a = (a * 16807) % 2147483647) / 2147483647); cv._stars = Array.from({ length: 40 }, () => [r(), r(), 0.2 + r() * 0.6]); }
+  return cv._stars;
+}
+function bindMotions() {
+  const s = state.settings;
+  for (const [kind, list, box, label] of [['intro', INTROS, $('intros'), $('introName')], ['outro', OUTROS, $('outros'), $('outroName')]]) {
+    box.innerHTML = list.map((m) => `<button class="lcard" data-m="${m.id}"><div class="lt"><canvas width="150" height="136"></canvas></div><b>${esc(m.name)}</b><small>${esc(m.blurb)}</small></button>`).join('');
+    const mark = () => {
+      box.querySelectorAll('.lcard').forEach((b) => b.classList.toggle('on', b.dataset.m === (s[kind] || 'classic')));
+      label.textContent = (list.find((m) => m.id === (s[kind] || 'classic')) || list[0]).name;
+    };
+    box.querySelectorAll('.lcard').forEach((b) => {
+      const cv = b.querySelector('canvas');
+      const still = kind === 'intro' ? 0.55 : 0.85;
+      drawMotion(cv, kind, b.dataset.m, still);
+      let raf = 0, t0 = 0;
+      const loop = (now) => { if (!t0) t0 = now; drawMotion(cv, kind, b.dataset.m, ((now - t0) / 2600) % 1); raf = requestAnimationFrame(loop); };
+      b.addEventListener('mouseenter', () => { t0 = 0; raf = requestAnimationFrame(loop); });
+      b.addEventListener('mouseleave', () => { cancelAnimationFrame(raf); drawMotion(cv, kind, b.dataset.m, still); });
+      b.addEventListener('click', () => {
+        s[kind] = b.dataset.m; mark();
+        if (b.dataset.m === 'fade') document.fonts.load('700 58px "Playfair Display"').catch(() => {});
+        rebuild();
+        if (!ready()) return;
+        // play the part that changed
+        overlay.reset();
+        if (kind === 'intro') { seek(0); setPlaying(true); }
+        else { seek(Math.max(0, state.tl.outroStart - 0.6)); setPlaying(true); }
+      });
+    });
+    mark();
+  }
+}
+
+function bindOptions() {
+  const s = state.settings;
+  bindMotions();
+  $('title').value = state.trip.title || '';
+  $('title').addEventListener('input', (e) => { state.trip.title = e.target.value; setPlaying(false); state.t = 1.6; scheduleRebuild(); });
+  const speed = $('speed');
+  speed.value = s.speed; setRangeFill(speed);
+  const lbl = () => ($('speedVal').textContent = (s.speed < 0.8 ? 'Scenic' : s.speed > 1.3 ? 'Express' : 'Cruise') + ` · ${(+s.speed).toFixed(2)}×`);
+  lbl();
+  speed.addEventListener('input', () => { s.speed = +speed.value; setRangeFill(speed); lbl(); scheduleRebuild(); });
+  if (s.models3d === undefined) s.models3d = true;
+  for (const id of ['showTitle', 'showDistance', 'showCountry', 'showStats', 'attribution', 'models3d']) {
+    $(id).checked = !!s[id];
+    $(id).addEventListener('change', (e) => {
+      s[id] = e.target.checked; store.save();
+      scene.vehicles3d = s.models3d !== false;
+      const tl = state.tl, l0 = tl.legs[0];
+      const jump = { showTitle: tl.titleIn >= 0 ? (tl.titleIn + tl.titleOut) / 2 : 0.3, showStats: tl.statsStart + 1, showDistance: l0 ? (l0.t0 + l0.t1) / 2 : 0, showCountry: l0 ? l0.t1 + 0.1 : 3, attribution: tl.statsStart + 1, models3d: l0 ? l0.t0 + (l0.t1 - l0.t0) * 0.45 : 0 }[id];
+      if (ready()) { setPlaying(false); seek(jump); } else drawFrame(state.t, 0);
+    });
+  }
+  $('watermark').value = s.watermark;
+  $('watermark').addEventListener('input', (e) => { s.watermark = e.target.value; store.save(); if (ready()) { setPlaying(false); seek(state.tl.statsStart + 1); } else drawFrame(state.t, 0); });
+  document.querySelectorAll('#styles button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.style === s.style);
+    b.addEventListener('click', () => setStyle(b.dataset.style));
+  });
+  document.querySelectorAll('#formats button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.format === s.format);
+    b.addEventListener('click', () => setFormat(b.dataset.format));
+  });
+}
+function setStyle(st) {
+  state.settings.style = st;
+  document.querySelectorAll('#styles button').forEach((x) => x.classList.toggle('on', x.dataset.style === st));
+  $('routeColorName').textContent = routeColorLabel(state.settings.routeColor);
+  paintLineStyles(); paintLabels();
+  overlay.reset(); rebuild(); setPlaying(false); seek(ready() ? state.tl.legs[0]?.t1 ?? 1.6 : 1.6);
+  toast(st === 'journey' ? 'Journey style: roads, ferries & vehicles' : 'Recap style: colourful flight arcs');
+}
+function setFormat(f) {
+  state.settings.format = f;
+  document.querySelectorAll('#formats button').forEach((x) => x.classList.toggle('on', x.dataset.format === f));
+  applyFormat(); rebuild();
+  toast(`${FORMATS[f]} · ${f.replace('x', ' × ')}`);
+}
+
+// ================= CHROME =================
+function bindChrome() {
+  document.querySelectorAll('.rail-btn[data-panel]').forEach((b) => b.addEventListener('click', () => showPane(b.dataset.panel)));
+  $('railAdd').addEventListener('click', focusAdd);
+  $('railPreview').addEventListener('click', () => { if (!ready()) return focusAdd(); seek(0); overlay.reset(); setPlaying(true); });
+  $('railHelp').addEventListener('click', () => { $('helpModal').hidden = false; updateCoach(); });
+  $('collapseBtn').addEventListener('click', () => { $('app').classList.add('collapsed'); $('expandBtn').hidden = false; setTimeout(layout, 360); updateCoach(); });
+  $('expandBtn').addEventListener('click', () => showPane(document.querySelector('.pane.active').dataset.pane));
+  $('playBtn').addEventListener('click', () => setPlaying(!state.playing));
+  $('formatPill').addEventListener('click', () => {
+    const keys = Object.keys(FORMATS);
+    setFormat(keys[(keys.indexOf(state.settings.format) + 1) % keys.length]);
+  });
+  $('tripName').addEventListener('change', () => store.save());
+  $('emptySample').addEventListener('click', loadSample);
+  $('emptySample2').addEventListener('click', loadJourneySample);
+
+  $('menuBtn').addEventListener('click', (e) => { e.stopPropagation(); $('menu').hidden = !$('menu').hidden; });
+  document.addEventListener('click', () => ($('menu').hidden = true));
+  $('menu').addEventListener('click', async (e) => {
+    const act = e.target.dataset.act; if (!act) return;
+    if (act === 'sample') loadSample();
+    if (act === 'sampleJourney') loadJourneySample();
+    if (act === 'import') $('fileInput').click();
+    if (act === 'copy') { await navigator.clipboard.writeText(JSON.stringify(state.trip, null, 2)); toast('Trip copied as JSON'); }
+    if (act === 'clear' && state.trip.stops.length && confirm(`Remove all ${state.trip.stops.length} places?`)) { state.trip.stops = []; rebuild(); toast('Route cleared'); }
+  });
+  $('fileInput').addEventListener('change', async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const j = JSON.parse(await file.text());
+      if (!Array.isArray(j.stops)) throw new Error('expected { title, stops: [...] }');
+      state.trip = { title: j.title || '', stops: j.stops.map((s) => ({ name: String(s.name), lat: +s.lat, lon: +s.lon, cc: (s.cc || '').toUpperCase(), country: s.country || '' })) };
+      $('title').value = state.trip.title;
+      rebuild(); toast(`Imported ${state.trip.stops.length} places`);
+    } catch (err) { toast('Could not import: ' + err.message); }
+    e.target.value = '';
+  });
+
+  const z = $('zoom'); setRangeFill(z);
+  z.addEventListener('input', () => { state.zoom = +z.value; setRangeFill(z); layout(); });
+  $('zoomIn').addEventListener('click', () => { z.value = Math.min(2, +z.value + 0.25); z.dispatchEvent(new Event('input')); });
+  $('zoomFit').addEventListener('click', () => { z.value = 1; z.dispatchEvent(new Event('input')); });
+
+  const closeHelp = () => { $('helpModal').hidden = true; localStorage.setItem('getaway.seenHelp', '1'); updateCoach(); if (!state.trip.stops.length) $('search').focus(); };
+  $('helpClose').addEventListener('click', closeHelp);
+  $('helpGo').addEventListener('click', closeHelp);
+  $('helpModal').addEventListener('click', (e) => e.target.id === 'helpModal' && closeHelp());
+
+  $('renderBtn').addEventListener('click', openRender);
+  $('renderClose').addEventListener('click', closeRender);
+  $('renderModal').addEventListener('click', (e) => e.target.id === 'renderModal' && !state.exporting && closeRender());
+  $('startRender').addEventListener('click', () => (state.exporting ? abortCtl?.abort() : runExport()));
+  document.querySelectorAll('#fpsSeg button').forEach((b) => b.addEventListener('click', () => { if (state.exporting) return; state.settings.fps = +b.dataset.fps; store.save(); fillRender(); }));
+
+  document.addEventListener('keydown', (e) => {
+    if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    if (e.code === 'Space') { e.preventDefault(); setPlaying(!state.playing); }
+    else if (e.key === 'ArrowRight') { setPlaying(false); e.shiftKey ? seek(state.t + 1 / 30) : seekChapter(state.chIdx + 1); }
+    else if (e.key === 'ArrowLeft') { setPlaying(false); e.shiftKey ? seek(state.t - 1 / 30) : seekChapter(state.chIdx - 1); }
+    else if (e.key === 'Escape') { $('helpModal').hidden = true; if (!state.exporting) $('renderModal').hidden = true; updateCoach(); }
+    else if (e.key === '/') { e.preventDefault(); focusAdd(); }
+  });
+  window.addEventListener('resize', layout);
+}
+function loadJourneySample() {
+  state.trip = journeySample();
+  state.settings.style = 'journey'; state.settings.showTitle = false;
+  $('showTitle').checked = false;
+  document.querySelectorAll('#styles button').forEach((x) => x.classList.toggle('on', x.dataset.style === 'journey'));
+  $('title').value = ''; $('tripName').value = 'Philippines & beyond';
+  showPane('route'); rebuild(); seek(0); overlay.reset(); setPlaying(true);
+  toast(`Journey sample loaded: ${state.trip.stops.length} stops. Roads load in the background`);
+}
+function loadSample() {
+  state.settings.style = 'recap';
+  document.querySelectorAll('#styles button').forEach((x) => x.classList.toggle('on', x.dataset.style === 'recap'));
+  state.trip = structuredClone(SAMPLE_TRIP);
+  $('title').value = state.trip.title; $('tripName').value = state.trip.title;
+  showPane('route'); rebuild(); seek(0); overlay.reset(); setPlaying(true);
+  toast('Sample trip loaded: 15 places, 14 flights');
+}
+
+// ================= RENDER =================
+let abortCtl = null;
+function fillRender() {
+  const tl = state.tl, { W, H } = dims(), fps = state.settings.fps;
+  $('sPlaces').textContent = tl.stats.places;
+  $('sFlights').textContent = tl.stats.flights;
+  $('sFlightsLbl').textContent = state.settings.style === 'journey' ? 'Legs' : 'Flights';
+  $('sCountries').textContent = tl.stats.countries;
+  $('sKm').textContent = fmtInt(tl.stats.km);
+  $('sRes').textContent = `${W} × ${H} · ${FORMATS[state.settings.format]}`;
+  $('sDur').textContent = `${tl.duration.toFixed(1)} s · ${Math.round(tl.duration * fps)} frames`;
+  const a = state.trip.stops[0], b = state.trip.stops[state.trip.stops.length - 1];
+  $('renderSummary').textContent = `${a.name} → ${b.name} · “${state.trip.title || 'Untitled'}”`;
+  document.querySelectorAll('#fpsSeg button').forEach((x) => x.classList.toggle('on', +x.dataset.fps === fps));
+}
+function openRender() {
+  if (!ready()) { focusAdd(); return; }
+  setPlaying(false); fillRender();
+  $('renderModal').hidden = false; updateCoach();
+}
+function closeRender() {
+  if (state.exporting && !confirm('Stop rendering?')) return;
+  abortCtl?.abort(); $('renderModal').hidden = true; updateCoach();
+}
+async function runExport(opts = {}) {
+  if (state.exporting) { abortCtl?.abort(); return; }
+  if (!ready()) return;
+  const { W, H } = dims(), fps = state.settings.fps;
+  setPlaying(false);
+  state.exporting = true;
+  abortCtl = new AbortController();
+  $('prog').hidden = false; $('done').hidden = true;
+  $('startRender').textContent = 'Cancel';
+  $('startRender').classList.replace('blue', 'dark');
+  scene.setResolutionScale(1);
+  scene.setExportQuality(true);
+  overlay.reset();
+  const comp = document.createElement('canvas'); comp.width = W; comp.height = H;
+  const cctx = comp.getContext('2d');
+  const total = Math.round(state.tl.duration * fps);
+  const setProg = (f, eta) => {
+    const p = f / total;
+    $('progFill').style.width = p * 100 + '%';
+    $('progPlane').style.left = p * 100 + '%';
+    $('progPct').textContent = Math.floor(p * 100) + '%';
+    $('progFrames').textContent = `Frame ${f} / ${total}`;
+    $('progEta').textContent = eta !== undefined && f > 10 ? `about ${Math.ceil(eta)} s left` : 'Loading imagery…';
+    const c = state.chapters[chapterAt(state.t)];
+    $('progStage').textContent = f === 0 ? 'Preparing…' : c.kind === 'leg' ? `Flying to ${c.name}` : c.name;
+  };
+  setProg(0);
+  try {
+    await document.fonts.ready;
+    await Promise.all(state.tl.places.map((p) => loadFlag(p.cc)));
+    const blob = await exportMp4({
+      width: W, height: H, fps, duration: state.tl.duration,
+      bitrate: W * H >= 1920 * 1080 ? 18e6 : 10e6,
+      signal: abortCtl.signal,
+      renderFrame: async (i, t) => {
+        if (i % 4 === 0) scene.prefetch([t + 0.35, t + 0.7]);
+        scene.applyCamera(t); scene.applyAnimation(t);
+        await scene.renderSettled();
+        drawBackground(cctx, t);
+        cctx.drawImage(scene.canvas, 0, 0, W, H);
+        overlay.draw(cctx, t, 1 / fps, state.tl, scene, overlayOpts());
+        if (i % 3 === 0) { octx.clearRect(0, 0, W, H); octx.drawImage(comp, 0, 0); }
+        state.t = t; updateTime();
+        return comp;
+      },
+      onProgress: ({ frame, eta }) => setProg(frame, eta),
+    });
+    window.__lastExport = blob;
+    const base = ($('tripName').value || state.trip.title || 'getaway').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'getaway';
+    const fileName = `${base}-${W}x${H}-${fps}fps.mp4`;
+    const url = URL.createObjectURL(blob);
+    $('downloadLink').href = url; $('downloadLink').download = fileName;
+    $('doneName').textContent = fileName;
+    $('doneInfo').textContent = `${(blob.size / 1e6).toFixed(1)} MB · ${state.tl.duration.toFixed(1)} s`;
+    $('done').hidden = false;
+    localStorage.setItem('getaway.rendered', '1');
+    addRender({ projectId: project.id, name: $('tripName').value, file: fileName, width: W, height: H, fps, duration: state.tl.duration, size: blob.size, style: state.settings.style });
+    $('renderBtn').classList.remove('ready');
+    if (!opts.noDownload) { const a = document.createElement('a'); a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove(); }
+  } catch (err) {
+    toast(err.name === 'AbortError' ? 'Render cancelled' : 'Render failed: ' + err.message);
+    console.error(err);
+  } finally {
+    state.exporting = false;
+    $('prog').hidden = true;
+    $('startRender').innerHTML = ($('done').hidden ? 'Start render' : 'Render again') + ' <svg><use href="#i-arrow"/></svg>';
+    $('startRender').classList.replace('dark', 'blue');
+    scene.setResolutionScale(0.5);
+    scene.setExportQuality(false);
+    drawFrame(state.t, 0);
+    updateCoach();
+  }
+}
+
+// ================= BOOT =================
+async function boot() {
+  scene = new GlobeScene($('cesium'), $('credits'));
+  await scene.init();
+  overlay = new Overlay();
+  octx = $('overlay').getContext('2d');
+  bctx = $('bgcanvas').getContext('2d');
+  const fc = await (await fetch('data/countries.json')).json();
+  state.countries = fc.features.map(prepareFeature);
+  for (const f of state.countries) {
+    const iso = f.properties.iso;
+    if (iso && iso !== '-99' && !state.countryByIso.has(iso)) state.countryByIso.set(iso, f);
+  }
+  for (const s of state.trip.stops) if (!s.country && state.countryByIso.get(s.cc)) s.country = state.countryByIso.get(s.cc).properties.name;
+  $('tripName').value = project.name || 'Untitled trip';
+  document.title = `${$('tripName').value} · Getaway`;
+  $('tripName').addEventListener('input', () => (document.title = `${$('tripName').value || 'Untitled trip'} · Getaway`));
+  scene.setResolutionScale(0.5);
+  applyFormat();
+  bindOptions(); bindLook(); bindChrome(); bindScrub(); setupSearch();
+  await document.fonts.load('700 40px Inter');
+  rebuild();
+  if (ready()) seek(1.6);
+  $('loading').style.display = 'none';
+  requestAnimationFrame(loop);
+  if (!localStorage.getItem('getaway.seenHelp') && !state.trip.stops.length && !project.pending?.length) $('helpModal').hidden = false;
+  else if (!state.trip.stops.length) $('search').focus();
+  updateCoach();
+  if (project.pending?.length) addPendingPlaces(project.pending);
+
+  window.__ma = {
+    state, scene, overlay, runExport, showPane, openRender,
+    grid: async (times, cols = 6, cw = 220) => {
+      const { W, H } = dims();
+      const ch = Math.round((cw * H) / W), rows = Math.ceil(times.length / cols);
+      let cv = document.getElementById('__grid');
+      if (!cv) { cv = document.createElement('canvas'); cv.id = '__grid'; cv.style.cssText = 'position:fixed;left:0;top:0;z-index:999;background:#000'; cv.onclick = () => cv.remove(); document.body.appendChild(cv); }
+      cv.width = cols * cw; cv.height = rows * ch;
+      const g = cv.getContext('2d');
+      const comp = document.createElement('canvas'); comp.width = W; comp.height = H;
+      const cc = comp.getContext('2d');
+      overlay.reset(); state.exporting = true;
+      for (let i = 0; i < times.length; i++) {
+        const t = times[i];
+        scene.applyCamera(t); scene.applyAnimation(t); await scene.renderSettled(8000);
+        drawBackground(cc, t);
+        cc.drawImage(scene.canvas, 0, 0, W, H);
+        overlay.draw(cc, t, 1 / 30, state.tl, scene, overlayOpts());
+        g.drawImage(comp, (i % cols) * cw, Math.floor(i / cols) * ch, cw, ch);
+      }
+      state.exporting = false;
+      return [cv.width, cv.height];
+    },
+    seek: async (t, settle = true) => { setPlaying(false); state.t = t; scene.applyCamera(t); scene.applyAnimation(t); if (settle) await scene.renderSettled(); drawFrame(t, 0); updateTime(); return true; },
+  };
+}
+
+// Places typed on the home page ("Manila to Tokyo to Seoul"): look each one up and add it.
+async function addPendingPlaces(names) {
+  const missed = [];
+  $('routeStatus').hidden = false;
+  for (let i = 0; i < names.length; i++) {
+    $('routeStatus').textContent = `Finding places… ${i + 1} / ${names.length}: ${names[i]}`;
+    try {
+      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(names[i])}&count=1&language=en&format=json`);
+      const res = (await r.json()).results?.[0];
+      if (!res) { missed.push(names[i]); continue; }
+      const s = { name: res.name, lat: res.latitude, lon: res.longitude, cc: res.country_code, country: res.country };
+      const f = findCountry(state.countries, s.lon, s.lat);
+      if (f && f.properties.iso && f.properties.iso !== '-99') { s.cc = f.properties.iso; s.country = f.properties.name; }
+      s.cc = (s.cc || '').toUpperCase();
+      const prev = state.trip.stops[state.trip.stops.length - 1];
+      if (prev && Math.abs(prev.lat - s.lat) < 1e-4 && Math.abs(prev.lon - s.lon) < 1e-4) continue;
+      if (prev && state.settings.style === 'journey') s.mode = defaultMode(distanceKm(prev.lon, prev.lat, s.lon, s.lat));
+      state.trip.stops.push(s);
+    } catch (_) { missed.push(names[i]); }
+  }
+  project.pending = null;
+  $('routeStatus').hidden = true;
+  rebuild();
+  if (ready()) { seek(0); overlay.reset(); setPlaying(true); }
+  toast(missed.length ? `Couldn't find: ${missed.join(', ')}. Add them with the bar below` : `${state.trip.stops.length} places added`);
+}
+
+if (project) boot().catch((e) => {
+  console.error(e);
+  $('loading').innerHTML = `<div style="color:#fff;font:600 40px var(--ui);padding:40px;text-align:center">Failed to start: ${esc(e.message)}</div>`;
+});

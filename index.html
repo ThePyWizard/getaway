@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Getaway · Turn your trip into a map video</title>
+<meta name="description" content="Add the places you went. Getaway flies, drives, sails and hikes between them on a 3D globe and exports a smooth MP4 for Reels, TikTok and Shorts." />
+<meta property="og:title" content="Getaway · Turn your trip into a map video" />
+<meta property="og:description" content="Add the places you went and export a smooth travel map video, right in your browser." />
+<meta property="og:image" content="assets/media/journey-poster.jpg" />
+<link rel="icon" href="assets/brand/getaway-favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="assets/brand/getaway-favicon-48.png" sizes="48x48" type="image/png" />
+<link rel="icon" href="assets/brand/getaway-favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="icon" href="assets/brand/getaway-favicon-16.png" sizes="16x16" type="image/png" />
+<link rel="alternate icon" href="assets/brand/getaway-favicon.ico" sizes="16x16 32x32 48x48" />
+<link rel="apple-touch-icon" href="assets/brand/getaway-icon-180.png" sizes="180x180" />
+<link rel="manifest" href="assets/brand/getaway.webmanifest" />
+<meta name="theme-color" content="#1557FF" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/landing.css" />
+</head>
+<body>
+<header class="nav" id="nav">
+  <a href="index.html" class="nav-logo"><img src="assets/brand/getaway-horizontal-white.svg" alt="Getaway" /></a>
+  <nav class="nav-links">
+    <a href="#how">How it works</a>
+    <a href="#styles">Styles</a>
+    <a href="#features">Features</a>
+    <a href="#faq">FAQ</a>
+  </nav>
+  <div class="nav-r">
+    <a href="home.html" class="link-quiet">My projects</a>
+    <a href="home.html?new" class="btn blue">Create video</a>
+  </div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section class="hero">
+    <canvas id="heroGlobe" class="hero-globe" aria-hidden="true"></canvas>
+    <div class="hero-copy">
+      <span class="eyebrow"><i></i>Travel map videos, made in your browser</span>
+      <h1>Your trip,<br/><em>flown</em> in 3D.</h1>
+      <p class="lede">Type the places you went. Getaway flies, drives, sails and hikes between them on a real satellite globe, then hands you a smooth MP4 for Reels, TikTok and Shorts.</p>
+      <div class="cta-row">
+        <a href="home.html?new" class="btn blue big">Create video <span class="arr">→</span></a>
+        <a href="#styles" class="btn ghost big">See examples</a>
+      </div>
+      <ul class="trust">
+        <li>No sign-up</li><li>Story, Feed, Square &amp; Wide</li><li>30 or 60 fps MP4</li>
+      </ul>
+    </div>
+    <div class="hero-phone">
+      <div class="phone"><video src="assets/media/journey-loop.mp4" poster="assets/media/journey-poster.jpg" muted loop playsinline autoplay></video></div>
+      <div class="float f1"><b>+115</b> km</div>
+      <div class="float f2">🇵🇭 Philippines</div>
+      <div class="float f3"><span class="dot"></span>Rendered · 1080 × 1920</div>
+    </div>
+  </section>
+
+  <div class="ticker" aria-hidden="true"><div class="ticker-track" id="ticker"></div></div>
+
+  <!-- HOW -->
+  <section class="sec how" id="how">
+    <div class="sec-head reveal">
+      <span class="kicker">How it works</span>
+      <h2>Three steps. About as long as<br/>choosing a filter.</h2>
+    </div>
+    <ol class="steps">
+      <li class="step reveal">
+        <span class="num">1</span>
+        <h3>Add your places</h3>
+        <p>Write it the way you'd say it, like “Lisbon to Porto to Madrid”, or add stops one by one. Reorder by dragging.</p>
+        <div class="mock-input"><span class="mi-plus">+</span><span class="typed" id="typed"></span><span class="caret"></span></div>
+      </li>
+      <li class="step reveal">
+        <span class="num">2</span>
+        <h3>Pick a style, press play</h3>
+        <p>Flights arc between cities; road legs follow real roads. Choose the vehicle for each leg, the format and what's on screen.</p>
+        <div class="mock-legs">
+          <span>Batangas</span><i>🚐</i><span>Quezon City</span><i>🛵</i><span>Tanay</span><i>✈️</i><span>Cebu</span>
+        </div>
+      </li>
+      <li class="step reveal">
+        <span class="num">3</span>
+        <h3>Render and post</h3>
+        <p>Every frame waits for sharp imagery before it's encoded, so the video is perfectly smooth. Download the MP4 and share.</p>
+        <div class="mock-prog"><div class="mp-top"><b>Rendering</b><span>72%</span></div><div class="mp-bar"><i></i></div></div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- STYLES -->
+  <section class="sec styles" id="styles">
+    <div class="sec-head reveal">
+      <span class="kicker">Two looks</span>
+      <h2>Big-picture recap or<br/>every road you took.</h2>
+    </div>
+    <div class="style-grid">
+      <article class="style-card reveal">
+        <div class="phone sm"><video data-src="assets/media/recap-loop.mp4" poster="assets/media/recap-poster.jpg" muted loop playsinline></video></div>
+        <div class="style-txt">
+          <h3>Recap</h3>
+          <p>Every hop is a flight on a colourful arc. Perfect for a year of travel or a round-the-world trip.</p>
+          <ul><li>Satellite globe with star field</li><li>Live distance counter</li><li>Stats screen at the end: places, flights, countries, km</li></ul>
+        </div>
+      </article>
+      <article class="style-card reveal">
+        <div class="phone sm"><video data-src="assets/media/journey-loop.mp4" poster="assets/media/journey-poster.jpg" muted loop playsinline></video></div>
+        <div class="style-txt">
+          <h3>Journey</h3>
+          <p>Road trips, island hopping and hikes. Each leg gets its own vehicle and follows the real route.</p>
+          <ul><li>Car, van, scooter, ferry, hike or flight per leg</li><li>Routes from OpenStreetMap</li><li>Every place stays labelled on the map</li></ul>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section class="sec features" id="features">
+    <div class="sec-head reveal">
+      <span class="kicker">The details</span>
+      <h2>Made to look good<br/>on a phone screen.</h2>
+    </div>
+    <div class="feat-grid">
+      <div class="feat reveal wide">
+        <div class="feat-media"><video data-src="assets/media/hike-loop.mp4" muted loop playsinline></video></div>
+        <div><h3>3D vehicles that follow the road</h3><p>An airliner, car, van, scooter, ferry and hiker, each turned along the route with a soft shadow on the ground.</p></div>
+      </div>
+      <div class="feat reveal"><span class="fi">🛣️</span><h3>Real roads &amp; ferries</h3><p>Ground legs follow actual roads and trails; ferries curve across the water.</p></div>
+      <div class="feat reveal"><span class="fi">🎥</span><h3>A camera that flows</h3><p>Pull-backs for long flights and close, tilted shots for hikes, all eased so nothing jerks.</p></div>
+      <div class="feat reveal"><span class="fi">🌍</span><h3>No blocky tiles</h3><p>The map fades smoothly between zoom levels, so you never see tiles pop in while zooming.</p></div>
+      <div class="feat reveal"><span class="fi">🏷️</span><h3>Captions that count</h3><p>Flags and names for every stop, a country caption when you cross a border, and the kilometres adding up.</p></div>
+      <div class="feat reveal"><span class="fi">📐</span><h3>Every format</h3><p>Story 9:16, Feed 4:5, Square and Wide 16:9, at 30 or 60 fps.</p></div>
+      <div class="feat reveal"><span class="fi">🔒</span><h3>Stays on your device</h3><p>No account. Projects live in your browser and videos are encoded on your computer.</p></div>
+    </div>
+  </section>
+
+  <!-- SHOWCASE -->
+  <section class="showcase" aria-label="Example frames">
+    <div class="show-track">
+      <div class="phone sm"><video data-src="assets/media/outro-loop.mp4" muted loop playsinline></video></div>
+      <div class="phone sm"><video data-src="assets/media/recap-loop.mp4" poster="assets/media/recap-poster.jpg" muted loop playsinline></video></div>
+      <div class="phone sm"><video data-src="assets/media/hike-loop.mp4" muted loop playsinline></video></div>
+      <div class="phone sm"><video data-src="assets/media/journey-loop.mp4" poster="assets/media/journey-poster.jpg" muted loop playsinline></video></div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="sec faq" id="faq">
+    <div class="sec-head reveal"><span class="kicker">Questions</span><h2>Good to know</h2></div>
+    <div class="faq-list">
+      <details class="reveal"><summary>Do I need an account?</summary><p>No. Open the app and start. Your projects are saved in this browser, so use the same browser to come back to them. You can download a backup from the menu on the projects page.</p></details>
+      <details class="reveal"><summary>What do I get at the end?</summary><p>An H.264 MP4 at 1080 × 1920 (Story), 1080 × 1350 (Feed), 1080 × 1080 (Square) or 1920 × 1080 (Wide), at 30 or 60 fps.</p></details>
+      <details class="reveal"><summary>How long does rendering take?</summary><p>Roughly a few seconds of rendering per second of video on a typical laptop, depending on your computer and connection; a 2½-minute trip takes around a quarter of an hour. Each frame waits until the map imagery is sharp, which is why the result has no blurry or blocky frames.</p></details>
+      <details class="reveal"><summary>Which browsers work?</summary><p>A recent desktop Chrome, Edge or other Chromium browser. Rendering uses the browser's built-in video encoder (WebCodecs).</p></details>
+      <details class="reveal"><summary>Where does the map come from?</summary><p>Satellite imagery from Esri World Imagery and NASA Blue Marble; roads and trails from OpenStreetMap. A small imagery credit is shown in the video by default. Check the providers' terms before publishing commercially.</p></details>
+    </div>
+  </section>
+
+  <!-- FINAL CTA -->
+  <section class="final reveal">
+    <h2>Where did you go?</h2>
+    <form class="final-bar" id="finalForm" autocomplete="off">
+      <input id="finalInput" placeholder="Manila to Tokyo to Seoul" aria-label="Your trip" />
+      <button class="btn blue big" type="submit">Create video <span class="arr">→</span></button>
+    </form>
+    <p class="final-note">We'll look up each place and open it in the editor.</p>
+  </section>
+</main>
+
+<footer class="foot">
+  <img src="assets/brand/getaway-horizontal-white.svg" alt="Getaway" />
+  <p>Imagery: NASA, Esri, Maxar, Earthstar Geographics · Routes © OpenStreetMap contributors · Borders: Natural Earth</p>
+  <a href="home.html">My projects →</a>
+</footer>
+
+<script type="module" src="js/landing.js"></script>
+</body>
+</html>

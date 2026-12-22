@@ -1,0 +1,4 @@
+# reference/rendered videos and source archives (large, not part of the app)
+/*.mp4
+/*.zip
+.DS_Store

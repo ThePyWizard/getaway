@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Getaway</title>
+<link rel="icon" href="assets/brand/getaway-favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="assets/brand/getaway-favicon-48.png" sizes="48x48" type="image/png" />
+<link rel="icon" href="assets/brand/getaway-favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="icon" href="assets/brand/getaway-favicon-16.png" sizes="16x16" type="image/png" />
+<link rel="alternate icon" href="assets/brand/getaway-favicon.ico" sizes="16x16 32x32 48x48" />
+<link rel="apple-touch-icon" href="assets/brand/getaway-icon-180.png" sizes="180x180" />
+<link rel="manifest" href="assets/brand/getaway.webmanifest" />
+<meta name="theme-color" content="#1557FF" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&family=Inter:wght@500;600;700;800&family=Playfair+Display:wght@700&family=Bebas+Neue&family=Space+Mono:wght@700&family=Caveat:wght@700&display=swap" rel="stylesheet" />
+<link href="https://cdn.jsdelivr.net/npm/cesium@1.124.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet" />
+<script>window.CESIUM_BASE_URL = 'https://cdn.jsdelivr.net/npm/cesium@1.124.0/Build/Cesium/';</script>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.124.0/Build/Cesium/Cesium.js"></script>
+<link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-plane" viewBox="-50 -50 100 100"><path transform="rotate(90)" d="M0,-46 C4,-46 6,-40 6,-32 L6,-10 L46,12 L46,19 L6,8 L6,30 L17,39 L17,45 L0,40 L-17,45 L-17,39 L-6,30 L-6,8 L-46,19 L-46,12 L-6,-10 L-6,-32 C-6,-40 -4,-46 0,-46Z"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><path d="M7 20V8.5a3.5 3.5 0 0 1 7 0v7a3.5 3.5 0 0 0 7 0V4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="7" cy="20" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="15" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="9" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.7 1.8-1.6 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6h1.9a4.2 4.2 0 0 0 4.2-4.2C20.5 6.8 16.7 3.5 12 3.5z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="7.6" cy="11.4" r="1.3" fill="currentColor"/><circle cx="10.4" cy="7.6" r="1.3" fill="currentColor"/><circle cx="15" cy="7.8" r="1.3" fill="currentColor"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.6v12.9L9 17.4l6 2.1 5.5-2.1V4.5L15 6.6z M9 4.5v12.9 M15 6.6v12.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-add" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-preview" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M10 8.6v6.8l5.6-3.4z" fill="currentColor"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.8" r="1.1" fill="currentColor"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></symbol>
+    <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9.5 5v14" stroke="currentColor" stroke-width="1.9"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6l11-6.8z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" fill="currentColor"/></symbol>
+    <symbol id="i-clap" viewBox="0 0 24 24"><path d="M3.5 10h17v9a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19z" fill="currentColor"/><path d="M3.3 8.6l16-4 .7 2.9-16 4z" fill="currentColor" opacity=".75"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></symbol>
+    <symbol id="i-zoomin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3.5" width="10" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></g></symbol>
+  </defs>
+</svg>
+
+<div class="app" id="app">
+  <!-- ============ ICON RAIL ============ -->
+  <nav class="rail">
+    <a class="rail-logo" href="home.html" title="All projects">
+      <img src="assets/brand/getaway-symbol-white.svg" alt="Getaway" />
+    </a>
+    <div class="rail-sep"></div>
+    <button class="rail-btn active" data-panel="route"><span class="ri"><svg><use href="#i-route"/></svg><b class="badge" id="routeBadge">0</b></span><span>Route</span></button>
+    <button class="rail-btn" data-panel="look"><span class="ri"><svg><use href="#i-palette"/></svg></span><span>Look</span></button>
+    <button class="rail-btn" data-panel="options"><span class="ri"><svg><use href="#i-sliders"/></svg></span><span>Options</span></button>
+    <button class="rail-btn" id="railAdd"><span class="ri"><svg><use href="#i-add"/></svg></span><span>Add</span></button>
+    <button class="rail-btn" id="railPreview"><span class="ri"><svg><use href="#i-preview"/></svg></span><span>Preview</span></button>
+    <div class="rail-fill"></div>
+    <button class="rail-btn" id="railHelp"><span class="ri"><svg><use href="#i-help"/></svg></span><span>Help</span></button>
+  </nav>
+
+  <!-- ============ SIDE PANEL ============ -->
+  <aside class="side" id="side">
+    <header class="side-head">
+      <button class="icon-btn" id="collapseBtn" title="Hide panel"><svg><use href="#i-sidebar"/></svg></button>
+      <input id="tripName" class="trip-name" value="Around the World" spellcheck="false" aria-label="Project name" />
+      <div class="menu-wrap">
+        <button class="icon-btn" id="menuBtn" title="More"><svg><use href="#i-dots"/></svg></button>
+        <div class="menu" id="menu" hidden>
+          <a class="menu-link" href="home.html">← All projects</a>
+          <hr />
+          <button data-act="sample">Load sample: world recap</button>
+          <button data-act="sampleJourney">Load sample: Philippines journey</button>
+          <button data-act="import">Import JSON…</button>
+          <button data-act="copy">Copy trip as JSON</button>
+          <hr />
+          <button data-act="clear" class="danger">Clear all places</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ROUTE PANEL -->
+    <section class="pane active" data-pane="route">
+      <div class="route-status" id="routeStatus" hidden></div>
+      <ol class="route" id="route"></ol>
+      <div class="route-empty" id="routeEmpty">
+        <img class="empty-logo" src="assets/brand/getaway-horizontal-white.svg" alt="Getaway" />
+        <div class="re-art"><svg viewBox="0 0 200 80"><path d="M14 64 C 60 6, 140 6, 186 54" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/><circle cx="14" cy="64" r="6" fill="#1557FF"/><circle cx="186" cy="54" r="6" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+        <h3>Plan your route</h3>
+        <p>Type the places you visited into the bar below, <b>in order</b>. Every hop between two places becomes a flight.</p>
+        <div class="empty-samples"><button class="pill-btn" id="emptySample">✈️ World recap sample</button><button class="pill-btn" id="emptySample2">🚐 Road-trip journey sample</button></div>
+      </div>
+    </section>
+
+    <!-- LOOK PANEL -->
+    <section class="pane" data-pane="look">
+      <div class="opt">
+        <label class="opt-lbl">Map style <small id="themeName"></small></label>
+        <div class="themes" id="themes"></div>
+      </div>
+      <div class="opt">
+        <label class="opt-lbl">Background <small id="bgName"></small></label>
+        <div class="bgs" id="bgs"></div>
+      </div>
+      <div class="opt">
+        <label class="opt-lbl">Route colour <small id="routeColorName"></small></label>
+        <div class="swatches" id="routeColors"></div>
+      </div>
+      <div class="opt">
+        <label class="opt-lbl">Line style <small id="lineStyleName"></small></label>
+        <div class="lstyles" id="lineStyles"></div>
+      </div>
+      <div class="opt">
+        <label class="opt-lbl">Line thickness <output id="lineWidthVal"></output></label>
+        <input id="lineWidth" type="range" min="0.4" max="2.5" step="0.05" />
+        <div class="range-ends"><span>Thin</span><span>Bold</span></div>
+      </div>
+      <div class="opt">
+        <label class="opt-lbl">City labels <small id="labelSummary"></small></label>
+        <div class="lbstyles" id="labelStyles"></div>
+        <div class="hl-more">
+          <div class="hl-row">
+            <span class="hl-lbl">Font</span>
+            <div class="fonts" id="labelFonts"></div>
+          </div>
+          <div class="hl-row">
+            <span class="hl-lbl">Size <output id="labelSizeVal"></output></span>
+            <input id="labelSize" type="range" min="0.6" max="1.8" step="0.05" />
+          </div>
+          <div class="switches">
+            <label class="sw"><span>Show flags</span><input type="checkbox" id="labelFlag" /><i></i></label>
+            <label class="sw"><span>ALL CAPS</span><input type="checkbox" id="labelCaps" /><i></i></label>
+          </div>
+        </div>
+      </div>
+      <div class="opt hl-group" id="hlGroup">
+        <label class="opt-lbl">Country highlight <small id="hlSummary"></small></label>
+        <div class="seg seg-fill" id="hlMode">
+          <button data-v="both">Fill + outline</button><button data-v="outline">Outline</button><button data-v="fill">Fill</button><button data-v="off">Off</button>
+        </div>
+        <div class="hl-more" id="hlMore">
+          <div class="hl-row">
+            <span class="hl-lbl">Colour</span>
+            <div class="swatches small" id="hlColors"></div>
+          </div>
+          <div class="hl-row">
+            <span class="hl-lbl">Stays lit</span>
+            <div class="seg seg-fill" id="hlPersist">
+              <button data-v="flash" title="Fill pulses as you arrive">On entry</button><button data-v="current" title="Lit for as long as you're in the country">While there</button><button data-v="visited" title="Every country you visit stays lit to the end">All visited</button>
+            </div>
+          </div>
+          <div class="hl-row" id="hlFillRow">
+            <span class="hl-lbl">Fill strength <output id="hlFillVal"></output></span>
+            <input id="hlFill" type="range" min="0.2" max="2.5" step="0.05" />
+          </div>
+          <div class="hl-row" id="hlWidthRow">
+            <span class="hl-lbl">Outline thickness <output id="hlWidthVal"></output></span>
+            <input id="hlWidth" type="range" min="0.4" max="3" step="0.05" />
+          </div>
+          <div class="switches" id="hlSwitches">
+            <label class="sw"><span>Draw outline around the border</span><input type="checkbox" id="hlTrace" /><i></i></label>
+            <label class="sw"><span>Glow</span><input type="checkbox" id="hlGlow" /><i></i></label>
+          </div>
+        </div>
+      </div>
+      <button class="look-reset" id="lookReset">Reset look</button>
+    </section>
+
+    <!-- OPTIONS PANEL -->
+    <section class="pane" data-pane="options">
+      <div class="opt">
+        <label class="opt-lbl">Opening title</label>
+        <input id="title" class="opt-input" maxlength="40" placeholder="Travel recap 2026" />
+      </div>
+      <div class="opt">
+        <label class="opt-lbl">Animation style</label>
+        <div class="styles" id="styles">
+          <button data-style="recap"><i class="sw-recap"></i><b>Recap</b><small>Colourful flight arcs, every hop is a flight</small></button>
+          <button data-style="journey"><i class="sw-journey"></i><b>Journey</b><small>Roads, ferries &amp; hikes with vehicles</small></button>
+        </div>
+      </div>
+      <div class="opt">
+        <label class="opt-lbl">Intro <small id="introName"></small></label>
+        <div class="motions" id="intros"></div>
+      </div>
+      <div class="opt">
+        <label class="opt-lbl">Outro <small id="outroName"></small></label>
+        <div class="motions" id="outros"></div>
+      </div>
+      <div class="opt">
+        <label class="opt-lbl">Format</label>
+        <div class="formats" id="formats">
+          <button data-format="1080x1920"><i style="--w:9;--h:16"></i><b>Story</b><small>9:16</small></button>
+          <button data-format="1080x1350"><i style="--w:4;--h:5"></i><b>Feed</b><small>4:5</small></button>
+          <button data-format="1080x1080"><i style="--w:1;--h:1"></i><b>Square</b><small>1:1</small></button>
+          <button data-format="1920x1080"><i style="--w:16;--h:9"></i><b>Wide</b><small>16:9</small></button>
+        </div>
+      </div>
+      <div class="opt">
+        <label class="opt-lbl">Pace <output id="speedVal"></output></label>
+        <input id="speed" type="range" min="0.5" max="2" step="0.05" />
+        <div class="range-ends"><span>Slow</span><span>Fast</span></div>
+      </div>
+      <div class="opt">
+        <label class="opt-lbl">Show in video</label>
+        <div class="switches">
+          <label class="sw"><span>Opening title</span><input type="checkbox" id="showTitle" /><i></i></label>
+          <label class="sw"><span>Distance per flight</span><input type="checkbox" id="showDistance" /><i></i></label>
+          <label class="sw"><span>Country name</span><input type="checkbox" id="showCountry" /><i></i></label>
+          <label class="sw"><span>Stats at the end</span><input type="checkbox" id="showStats" /><i></i></label>
+          <label class="sw"><span>3D vehicles</span><input type="checkbox" id="models3d" /><i></i></label>
+          <label class="sw"><span>Imagery credit</span><input type="checkbox" id="attribution" /><i></i></label>
+        </div>
+      </div>
+      <div class="opt">
+        <label class="opt-lbl">Watermark <small>optional</small></label>
+        <input id="watermark" class="opt-input" maxlength="24" placeholder="@yourhandle" />
+      </div>
+    </section>
+
+    <!-- ADD BAR -->
+    <div class="addbar" id="addbar">
+      <div class="add-results" id="results" role="listbox"></div>
+      <div class="add-inner">
+        <span class="add-plus"><svg><use href="#i-add"/></svg></span>
+        <input id="search" placeholder="Add places to your route" autocomplete="off" spellcheck="false" />
+        <span class="add-hint" id="addHint">↵</span>
+        <button class="add-go" id="addGo" title="Add"><svg><use href="#i-arrow"/></svg></button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============ STAGE ============ -->
+  <main class="stage-wrap">
+    <div class="topright">
+      <button class="pill dark" id="themePill" title="Map style"><svg><use href="#i-map"/></svg><span id="themePillName">Satellite</span></button>
+      <button class="pill dark" id="formatPill" title="Change format"><svg><use href="#i-phone"/></svg><span id="formatName">Story</span></button>
+      <button class="pill blue" id="renderBtn">Render <svg><use href="#i-arrow"/></svg></button>
+    </div>
+
+    <button class="icon-btn float expand" id="expandBtn" title="Show panel" hidden><svg><use href="#i-sidebar"/></svg></button>
+
+    <div class="stage" id="stage">
+      <div id="frame">
+        <canvas id="bgcanvas"></canvas>
+        <div id="cesium"></div>
+        <canvas id="overlay"></canvas>
+        <div id="loading"><div class="spinner"></div></div>
+        <div id="previewEmpty" class="preview-empty" hidden><span>Add two places<br/>to see a flight</span></div>
+      </div>
+    </div>
+
+    <div class="zoom" title="Preview zoom">
+      <button id="zoomIn" class="icon-btn"><svg><use href="#i-zoomin"/></svg></button>
+      <input id="zoom" type="range" min="0.6" max="2" step="0.01" value="1" orient="vertical" />
+      <button id="zoomFit" class="icon-btn" title="Fit"><svg><use href="#i-phone"/></svg></button>
+    </div>
+
+    <!-- player -->
+    <div class="player">
+      <div class="play-row">
+        <button class="play" id="playBtn" aria-label="Play"><svg class="ip"><use href="#i-play"/></svg><svg class="ipa"><use href="#i-pause"/></svg></button>
+        <span class="time" id="time">0:00 / 0:00</span>
+      </div>
+      <div class="scrub" id="scrub"><div class="scrub-fill" id="scrubFill"></div><div class="scrub-dots" id="scrubDots"></div><div class="scrub-knob" id="scrubKnob"></div></div>
+      <div class="chapters">
+        <button class="round-btn" id="prevCh" title="Previous"><svg><use href="#i-chev"/></svg></button>
+        <div class="ch-center">
+          <div class="ch-chip-row">
+            <span class="ch-chip" id="chChip"><svg><use href="#i-clap"/></svg><span id="chName">Intro</span><b id="chLen">3.2 s</b></span>
+            <button class="round-btn sm" id="focusBtn" title="Jump to current place"><svg><use href="#i-target"/></svg></button>
+          </div>
+          <div class="ch-strip" id="chStrip"><div class="ch-track" id="chTrack"></div></div>
+        </div>
+        <button class="round-btn flip" id="nextCh" title="Next"><svg><use href="#i-chev"/></svg></button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ============ RENDER DIALOG ============ -->
+<div class="modal" id="renderModal" hidden>
+  <div class="dialog">
+    <button class="icon-btn dlg-x" id="renderClose"><svg><use href="#i-x"/></svg></button>
+    <h2>Render video</h2>
+    <p class="dlg-sub" id="renderSummary"></p>
+    <div class="dlg-stats">
+      <div><b id="sPlaces">0</b><small>Places</small></div>
+      <div><b id="sFlights">0</b><small id="sFlightsLbl">Flights</small></div>
+      <div><b id="sCountries">0</b><small>Countries</small></div>
+      <div><b id="sKm">0</b><small>Km</small></div>
+    </div>
+    <div class="dlg-row">
+      <span>Frame rate</span>
+      <div class="seg" id="fpsSeg"><button data-fps="30">30 fps</button><button data-fps="60">60 fps</button></div>
+    </div>
+    <div class="dlg-row"><span>Resolution</span><b id="sRes">1080 × 1920</b></div>
+    <div class="dlg-row"><span>Length</span><b id="sDur">0 s</b></div>
+
+    <div class="prog" id="prog" hidden>
+      <div class="prog-top"><span id="progStage">Preparing…</span><b id="progPct">0%</b></div>
+      <div class="prog-bar"><i id="progFill"></i><svg id="progPlane"><use href="#i-plane"/></svg></div>
+      <div class="prog-foot"><span id="progFrames"></span><span id="progEta"></span></div>
+    </div>
+    <div class="done" id="done" hidden>
+      <div class="done-ico">✓</div>
+      <div><b id="doneName"></b><small id="doneInfo"></small></div>
+      <a class="pill blue" id="downloadLink" download>Download</a>
+    </div>
+
+    <div class="dlg-actions">
+      <span class="fine">First render downloads map imagery and takes a few minutes. Use Chrome or Edge.</span>
+      <button class="pill blue big" id="startRender">Start render <svg><use href="#i-arrow"/></svg></button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ HELP ============ -->
+<div class="modal" id="helpModal" hidden>
+  <div class="dialog help">
+    <button class="icon-btn dlg-x" id="helpClose"><svg><use href="#i-x"/></svg></button>
+    <img class="help-logo" src="assets/brand/getaway-horizontal-white.svg" alt="Getaway" />
+    <h2>Make a travel map video in 3 steps</h2>
+    <ol class="steps3">
+      <li><span class="n">1</span><div><b>Add your places</b><small>Type each city into the bar at the bottom-left, in the order you visited. Drag to reorder.</small></div></li>
+      <li><span class="n">2</span><div><b>Preview &amp; tweak</b><small>Press play. Open <em>Options</em> to change the title, format and what's shown.</small></div></li>
+      <li><span class="n">3</span><div><b>Render</b><small>Hit the blue <em>Render</em> button to export a smooth MP4.</small></div></li>
+    </ol>
+    <p class="fine">Shortcuts: <kbd>Space</kbd> play · <kbd>←</kbd> <kbd>→</kbd> previous / next place · <kbd>⇧</kbd>+arrows nudge</p>
+    <button class="pill blue big" id="helpGo">Got it</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+<input id="fileInput" type="file" accept="application/json" hidden />
+<div id="credits" hidden></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
