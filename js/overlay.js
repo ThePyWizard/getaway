@@ -7,6 +7,13 @@ import { clamp, clamp01, lerp, smooth, easeOutCubic, easeInCubic, easeOutBack, R
 
 import { LABEL_FONTS, LABEL_DEFAULTS } from './themes.js';
 const FONT = '"Inter", "SF Pro Display", -apple-system, "Helvetica Neue", Arial, sans-serif';
+// '#RRGGBB' + alpha -> rgba()
+const hexA = (hex, a) => {
+  const h = hex.replace('#', ''), n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h.slice(0, 6), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
+};
+// springy settle: overshoots to ~1.18, wobbles, rests at 1
+const elastic = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(2, -9 * x) * Math.cos(x * Math.PI * 3.2));
 
 function mulberry32(a) {
   return function () {
@@ -107,6 +114,7 @@ export class Overlay {
     this.accent = opts.accent || '#1557FF';
     if (!J) { if (opts.overlayStars !== false) this.drawStars(ctx, t, scene, k); this.drawGlow(ctx, scene, k); }
     this.drawVignette(ctx, W, H, J ? 0.22 : 0.38);
+    this.scene = scene;
     const P = this.computePlaces(t, tl, scene);
     if (J) this.drawDotsJourney(ctx, t, tl, P, k); else this.drawDots(ctx, t, tl, P, k);
     this.drawRings(ctx, t, tl, P, k);
@@ -234,26 +242,105 @@ export class Overlay {
     }
   }
 
+  // screen-space basis of the ground plane at a place: lets rings lie flat on the map and tilt with the camera
+  groundBasis(scene, p, pr) {
+    const d = 0.02, dl = d / Math.max(0.2, Math.cos((p.lat * Math.PI) / 180));
+    const e = scene.project(p.lon + dl, p.lat, 0), n = scene.project(p.lon, p.lat + d, 0);
+    if (!e || !n) return null;
+    const ex = { x: e.x - pr.x, y: e.y - pr.y }, ny = { x: n.x - pr.x, y: n.y - pr.y };
+    const m = Math.max(Math.hypot(ex.x, ex.y), Math.hypot(ny.x, ny.y));
+    if (!(m > 1e-6)) return null;
+    // keep it from collapsing to a line at grazing angles
+    const sx = 1 / m;
+    const B = [ex.x * sx, ex.y * sx, ny.x * sx, ny.y * sx];
+    const det = Math.abs(B[0] * B[3] - B[1] * B[2]);
+    if (det < 0.28) { const f = Math.sqrt(0.28 / Math.max(det, 1e-3)); B[2] *= f; B[3] *= f; }
+    return B;
+  }
+
+  groundCircle(ctx, B, x, y, r) {
+    ctx.save();
+    if (B) ctx.transform(B[0], B[1], B[2], B[3], x, y); else ctx.translate(x, y);
+    ctx.beginPath(); ctx.arc(0, 0, Math.max(0.01, r), 0, Math.PI * 2);
+    ctx.restore(); // the path survives the restore; strokes below use untransformed line widths
+  }
+
   drawRings(ctx, t, tl, P, k) {
-    const legs = tl.legs;
+    const legs = tl.legs, J = tl.style === 'journey';
+    const S = J ? 0.8 : 1; // ground legs arrive more gently
     for (let i = 0; i < legs.length; i++) {
       const leg = legs[i];
-      const start = leg.t1 - 0.12;
+      const land = leg.t1; // touchdown
+      const start = land - 0.08;
       const end = i + 1 < legs.length ? legs[i + 1].t0 + 0.12 : tl.outroStart + 0.5;
-      if (t < start || t > end + 0.3) continue;
-      const { pr, vis } = P[leg.b];
+      if (t < start || t > Math.max(end + 0.3, land + 1.3)) continue;
+      const { p, pr, vis } = P[leg.b];
       if (!pr || vis <= 0) continue;
-      const grow = easeOutBack((t - start) / 0.38);
-      const fade = 1 - smooth((t - end) / 0.25);
-      const r = 21 * k * grow * (1 - 0.35 * smooth((t - end) / 0.25));
+      const B = this.scene ? this.groundBasis(this.scene, p, pr) : null;
+      const dtL = t - land;
+      const col = leg.color || '#ffffff';
       ctx.save();
-      ctx.globalAlpha = vis * fade;
-      ctx.fillStyle = 'rgba(255,255,255,0.2)';
-      ctx.beginPath(); ctx.arc(pr.x, pr.y, r, 0, Math.PI * 2); ctx.fill();
-      ctx.lineWidth = 3.6 * k;
-      ctx.strokeStyle = this.ink;
-      ctx.shadowColor = this.halo(0.3); ctx.shadowBlur = 5 * k;
-      ctx.beginPath(); ctx.arc(pr.x, pr.y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = vis;
+
+      // 1. impact flash: a quick bloom in the route colour
+      if (dtL > -0.05 && dtL < 0.55) {
+        const f = clamp01((dtL + 0.05) / 0.6);
+        const a = Math.sin(Math.min(1, f * 2.2) * Math.PI) * (1 - f) * 1.6;
+        const rr = (26 + 70 * easeOutCubic(f)) * k * S;
+        const g = ctx.createRadialGradient(pr.x, pr.y, 0, pr.x, pr.y, rr);
+        g.addColorStop(0, `rgba(255,255,255,${0.9 * a})`);
+        g.addColorStop(0.25, hexA(col, 0.55 * a));
+        g.addColorStop(1, hexA(col, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, rr, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // 2. two shockwaves rolling out across the ground
+      for (const [delay, reach, width, dur] of [[0, 150, 4.2, 1.05], [0.14, 95, 2.6, 0.9]]) {
+        const u = (dtL - delay) / dur;
+        if (u <= 0 || u >= 1) continue;
+        const e = 1 - Math.pow(1 - u, 3.2);
+        const r = (14 + reach * e) * k * S;
+        const a = Math.pow(1 - u, 1.6);
+        this.groundCircle(ctx, B, pr.x, pr.y, r);
+        ctx.lineWidth = Math.max(0.6, width * (1 - u * 0.75)) * k;
+        ctx.strokeStyle = hexA(col, 0.95 * a);
+        ctx.shadowColor = hexA(col, 0.8 * a); ctx.shadowBlur = 12 * k;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        // faint filled wash inside the first wave
+        if (delay === 0) { ctx.fillStyle = hexA(col, 0.1 * a); ctx.fill(); }
+      }
+
+      // 3. sparks thrown outward on the ground plane
+      if (dtL > 0 && dtL < 0.75) {
+        const u = dtL / 0.75, e = easeOutCubic(u);
+        ctx.fillStyle = '#fff';
+        for (let j = 0; j < 12; j++) {
+          const ang = (j / 12) * Math.PI * 2 + i * 0.7 + (j % 2) * 0.21;
+          const dist = (22 + (58 + 26 * ((j * 7) % 5) / 4) * e) * k * S;
+          let x = Math.cos(ang) * dist, y = Math.sin(ang) * dist;
+          if (B) [x, y] = [B[0] * x + B[2] * y, B[1] * x + B[3] * y];
+          ctx.globalAlpha = vis * (1 - u) * (j % 3 === 0 ? 1 : 0.7);
+          ctx.beginPath(); ctx.arc(pr.x + x, pr.y + y, (j % 3 === 0 ? 2.6 : 1.8) * k * (1 - u * 0.6), 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = vis;
+      }
+
+      // 4. the marker ring: elastic pop on touchdown, then a gentle breathing pulse while we stay
+      if (t <= end + 0.3) {
+        const pop = elastic(clamp01((t - start) / 0.7));
+        const fade = 1 - smooth((t - end) / 0.25);
+        const breathe = 1 + 0.06 * Math.sin(Math.max(0, dtL - 0.7) * 5.2) * smooth((dtL - 0.7) / 0.4);
+        const r = 21 * k * pop * breathe * (1 - 0.35 * smooth((t - end) / 0.25));
+        ctx.globalAlpha = vis * fade;
+        ctx.fillStyle = this.ink === '#fff' ? 'rgba(255,255,255,0.2)' : 'rgba(18,23,34,0.14)';
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, Math.max(0.01, r), 0, Math.PI * 2); ctx.fill();
+        ctx.lineWidth = 3.6 * k;
+        ctx.strokeStyle = this.ink;
+        ctx.shadowColor = this.halo(0.3); ctx.shadowBlur = 5 * k;
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
