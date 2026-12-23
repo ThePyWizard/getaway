@@ -82,19 +82,71 @@ function focusAdd() {
 // ================= LAYOUT =================
 const isPhone = () => matchMedia('(max-width: 820px)').matches;
 const PREVIEW_RES = () => (isPhone() ? 0.4 : 0.5); // lighter preview rendering on phones
+// editor chrome is drawn at --ui zoom; popovers placed from viewport coordinates divide by it (--ui-scale)
+const uiScale = () => (isPhone() ? 1 : +getComputedStyle(document.documentElement).getPropertyValue('--ui-scale') || 1);
+const isFs = () => $('stageWrap').classList.contains('fs');
 function layout() {
   const { W, H } = dims();
   const st = $('stage');
-  const phone = isPhone();
-  const availW = st.clientWidth - (phone ? 16 : 220), availH = st.clientHeight - 8;
-  const s = Math.max(0.05, Math.min(availW / W, availH / H)) * (phone ? 1 : state.zoom);
+  const phone = isPhone(), fs = isFs();
   const fr = $('frame');
   fr.style.width = W + 'px'; fr.style.height = H + 'px';
+  if (fs) {
+    // full screen: the whole video, centred, as large as the screen allows
+    const s = Math.max(0.05, Math.min(st.clientWidth / W, st.clientHeight / H));
+    fr.style.transform = `translate(${(-W * s) / 2}px, ${(-H * s) / 2}px) scale(${s})`;
+    fr.style.borderRadius = '0';
+    fsResolution(s);
+    updateCoach();
+    return;
+  }
+  const availW = st.clientWidth - (phone ? 16 : 220), availH = st.clientHeight - 8;
+  const s = Math.max(0.05, Math.min(availW / W, availH / H)) * (phone ? 1 : state.zoom);
   // pinned to the top edge like an editor canvas; zooming grows it downward/centred
   const y = !phone && state.zoom > 1 ? (-H * s) / 2 : -st.clientHeight / 2;
   fr.style.transform = `translate(${(-W * s) / 2}px, ${y}px) scale(${s})`;
   fr.style.borderRadius = `0 0 ${22 / s}px ${22 / s}px`;
   updateCoach();
+}
+
+// ================= FULL SCREEN PREVIEW =================
+// render sharper when the frame is shown big, but never above full video resolution
+function fsResolution(shown) {
+  if (state.exporting || !scene) return;
+  const want = isFs() ? Math.min(isPhone() ? 0.6 : 0.8, Math.max(PREVIEW_RES(), shown * devicePixelRatio)) : PREVIEW_RES();
+  scene.setResolutionScale(+want.toFixed(2));
+  if (!state.playing && state.tl) drawFrame(state.t, 0);
+}
+let fsIdleTimer = null;
+function fsPoke() {
+  const w = $('stageWrap');
+  w.classList.remove('idle'); clearTimeout(fsIdleTimer);
+  if (isFs()) fsIdleTimer = setTimeout(() => state.playing && w.classList.add('idle'), 2200);
+}
+function setFullscreen(on) {
+  const w = $('stageWrap');
+  if (on === isFs()) return;
+  w.classList.toggle('fs', on);
+  document.querySelector('#modeMenu')?.remove();
+  if (on) {
+    // real full screen where the browser allows it; otherwise the page-filling layout alone (iPhone)
+    w.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
+    $('fsBtn').title = 'Exit full screen (F / Esc)';
+  } else {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    $('fsBtn').title = 'Full screen (F)';
+  }
+  fsPoke();
+  requestAnimationFrame(layout);
+}
+function bindFullscreen() {
+  const w = $('stageWrap');
+  $('fsBtn').addEventListener('click', (e) => { e.stopPropagation(); setFullscreen(!isFs()); });
+  $('stage').addEventListener('dblclick', () => setFullscreen(!isFs()));
+  // in full screen, a tap on the picture plays / pauses
+  $('stage').addEventListener('click', () => { if (isFs()) { setPlaying(!state.playing); fsPoke(); } });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && isFs()) setFullscreen(false); });
+  ['pointermove', 'pointerdown'].forEach((ev) => w.addEventListener(ev, () => isFs() && fsPoke()));
 }
 function applyFormat() {
   const { W, H } = dims();
@@ -163,6 +215,7 @@ function setPlaying(p) {
   if (p && state.t >= state.tl.duration - 0.01) { state.t = 0; overlay.reset(); }
   state.playing = p;
   $('playBtn').classList.toggle('playing', p);
+  if (isFs()) fsPoke();
 }
 function seek(t) { if (!state.tl) return; state.t = Math.max(0, Math.min(state.tl.duration, t)); drawFrame(state.t, 0); updateTime(); }
 function updateTime() {
@@ -340,9 +393,9 @@ function openModeMenu(anchor, stopIdx) {
   m.id = 'modeMenu'; m.className = 'mode-menu';
   m.innerHTML = `<div class="mm-title">${esc(p.name)} → ${esc(s.name)}</div>` + MODE_ORDER.map((k) => `<button data-m="${k}" class="${k === cur ? 'on' : ''}"><span>${MODES[k].emoji}</span>${MODES[k].label}</button>`).join('');
   document.body.appendChild(m);
-  const r = anchor.getBoundingClientRect();
-  m.style.left = r.right + 8 + 'px';
-  m.style.top = Math.min(window.innerHeight - m.offsetHeight - 10, r.top - 10) + 'px';
+  const r = anchor.getBoundingClientRect(), z = uiScale();
+  m.style.left = (r.right + 8) / z + 'px';
+  m.style.top = Math.min(window.innerHeight / z - m.offsetHeight - 10, (r.top - 10) / z) + 'px';
   m.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     s.mode = b.dataset.m; m.remove();
@@ -1032,13 +1085,16 @@ function bindChrome() {
 
   document.addEventListener('keydown', (e) => {
     if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
-    if (e.code === 'Space') { e.preventDefault(); setPlaying(!state.playing); }
+    if (e.code === 'Space') { e.preventDefault(); setPlaying(!state.playing); fsPoke(); }
+    else if (e.key === 'f' || e.key === 'F') { if (!e.metaKey && !e.ctrlKey) setFullscreen(!isFs()); }
+    else if (e.key === 'Escape' && isFs()) setFullscreen(false);
     else if (e.key === 'ArrowRight') { setPlaying(false); e.shiftKey ? seek(state.t + 1 / 30) : seekChapter(state.chIdx + 1); }
     else if (e.key === 'ArrowLeft') { setPlaying(false); e.shiftKey ? seek(state.t - 1 / 30) : seekChapter(state.chIdx - 1); }
     else if (e.key === 'Escape') { $('helpModal').hidden = true; if (!state.exporting) $('renderModal').hidden = true; updateCoach(); }
     else if (e.key === '/') { e.preventDefault(); focusAdd(); }
   });
   window.addEventListener('resize', layout);
+  bindFullscreen();
 }
 function loadJourneySample() {
   state.trip = journeySample();

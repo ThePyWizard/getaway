@@ -1,4 +1,5 @@
 :root {
+  --ui-scale: .85; /* overall editor size; the preview frame fits whatever space is left */
   --rail: #1e2024;
   --side: #26282c;
   --chip: #34373c;
@@ -22,8 +23,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 input { font: inherit; color: inherit; }
 svg { width: 22px; height: 22px; display: block; }
 
-.app { display: grid; grid-template-columns: 84px 480px 1fr; height: 100vh; transition: grid-template-columns .35s cubic-bezier(.2,.8,.2,1); }
-.app.collapsed { grid-template-columns: 84px 0 1fr; }
+.app { display: grid; grid-template-columns: calc(84px * var(--ui-scale)) calc(480px * var(--ui-scale)) 1fr; height: 100vh; transition: grid-template-columns .35s cubic-bezier(.2,.8,.2,1); }
+.app.collapsed { grid-template-columns: calc(84px * var(--ui-scale)) 0 1fr; }
 .app.collapsed .side { opacity: 0; pointer-events: none; }
 
 /* ---------------- RAIL ---------------- */
@@ -288,7 +289,7 @@ kbd { font: 600 11px var(--mono); background: #3a3e45; border-radius: 5px; paddi
 .coach.up::after { right: 46px; top: -5px; }
 @keyframes bob { 50% { transform: translateY(-4px); } }
 
-@media (max-width: 1360px) { .app { grid-template-columns: 84px 400px 1fr; } .stop-name { font-size: 18px; } .toast { left: calc(50% + 240px); } }
+@media (max-width: 1360px) { .app { grid-template-columns: calc(84px * var(--ui-scale)) calc(400px * var(--ui-scale)) 1fr; } .stop-name { font-size: 18px; } .toast { left: calc(50% + 240px); } }
 
 /* journey: transport picker */
 .hop-plane { background: none; border-radius: 12px; width: 48px; height: 44px; display: grid; place-items: center; margin-left: 12px; }
@@ -466,3 +467,32 @@ kbd { font: 600 11px var(--mono); background: #3a3e45; border-radius: 5px; paddi
 .hop .routing.warn { color: #ffb86b; animation: none; }
 .hop .routing.retry { color: #ffb86b; animation: none; background: rgba(255,184,107,.12); border-radius: 8px; padding: 3px 8px; font: 600 12px var(--mono); }
 .hop .routing.retry:hover { background: rgba(255,184,107,.24); }
+
+/* ---------- overall UI scale ---------- */
+.rail, .side, .topright, .player, .zoom, .float.expand, .dialog, .mode-menu { zoom: var(--ui-scale); }
+@media (min-width: 1900px) and (min-height: 1050px) { :root { --ui-scale: .92; } }
+@media (max-height: 760px) and (min-width: 821px) { :root { --ui-scale: .78; } }
+
+/* ---------- full-screen preview ---------- */
+.fs-btn { position: absolute; right: 24px; top: -58px; width: 46px; height: 46px; border-radius: 50%; background: rgba(38,40,44,.85); backdrop-filter: blur(8px); border: 1px solid #43474e; color: #e4e6ea; display: grid; place-items: center; transition: background .15s, transform .15s; }
+.fs-btn:hover { background: #3a3e45; transform: scale(1.06); }
+.fs-btn svg { width: 22px; height: 22px; }
+.fs-btn .ifsx, .stage-wrap.fs .fs-btn .ifs { display: none; }
+.stage-wrap.fs .fs-btn .ifsx { display: block; }
+.stage-wrap.fs { position: fixed; inset: 0; z-index: 500; background: #000; }
+.stage-wrap.fs .topright, .stage-wrap.fs .zoom, .stage-wrap.fs .float.expand, .stage-wrap.fs .chapters { display: none !important; }
+.stage-wrap.fs #frame { border-radius: 0 !important; box-shadow: none; }
+.stage-wrap.fs .player { position: absolute; left: 0; right: 0; bottom: 0; padding: 70px 28px 22px; background: linear-gradient(transparent, rgba(0,0,0,.65)); transition: opacity .35s; }
+.stage-wrap.fs .play-row { margin: 0 0 10px; flex-direction: row; align-items: center; gap: 14px; }
+.stage-wrap.fs .play { width: 56px; height: 56px; }
+.stage-wrap.fs .fs-btn { top: auto; bottom: 46px; right: 28px; }
+.stage-wrap.fs.idle .player { opacity: 0; }
+.stage-wrap.fs.idle, .stage-wrap.fs.idle * { cursor: none; }
+.stage-wrap.fs .stage { cursor: pointer; }
+body:has(.stage-wrap.fs) .toast { z-index: 600; left: 50%; bottom: 130px; }
+@media (max-width: 820px) {
+  :root { --ui-scale: 1; }
+  .fs-btn { right: 10px; top: -50px; width: 40px; height: 40px; }
+  .stage-wrap.fs .player { padding: 50px 14px calc(14px + env(safe-area-inset-bottom)); }
+  .stage-wrap.fs .fs-btn { bottom: 40px; right: 14px; }
+}
