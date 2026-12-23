@@ -219,7 +219,7 @@ Options → **Vehicle outline** draws a black edge around the 3D plane, car, bus
 - **The carousel:** clicking the button opens a band of round globes across the middle of the preview. The preview keeps its size and playback pauses.
 - **Choosing:** drag with the mouse, swipe, scroll (the mouse wheel moves one map per notch) or use the ← → keys. Whichever globe snaps into the blue centre ring becomes the map, and the preview behind the band switches as each globe arrives. Clicking a globe brings it to the centre.
 - **Closing:** **Done**, Esc, or a click on the preview outside the band. **All options** opens the Look panel.
-- **The globes:** drawn in the browser by `js/globethumb.js` from each theme's own whole-world imagery (zoom-1 tiles), with its colour grade and tint. The same globes appear on the map button, the Look panel's Map style cards, and every Background card, which shows the *current* map's globe on that backdrop.
+- **The globes:** drawn in the browser by `js/globethumb.js` from each theme's own whole-world imagery (zoom-1 tiles), with its colour grade and tint. The same globes appear on the map button, the Look panel's Map style cards, and every Background card, which shows the *current* map's globe on that backdrop. The City labels and Route line cards sit on a close-up of the current map (`mapSwatch()`), with its colour grade and tint, so they change with every map style.
 
 ## Full-screen preview and UI size
 

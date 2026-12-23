@@ -81,3 +81,25 @@ export function globeThumb(theme, { size = 120, lon0 = 12, lat0 = 22, style = 'r
   cache.set(key, job);
   return job;
 }
+
+// A flat close-up of the map as it looks near a city (the theme's zoomed-in imagery, its grade and
+// tint), for the label and line style cards: zoom-4 tile over Iberia, where the "Lisbon" sample sits.
+const swatches = new Map();
+export function mapSwatch(theme, { style = 'recap' } = {}) {
+  const key = `${theme.id}|${style}`;
+  if (swatches.has(key)) return swatches.get(key);
+  const src = theme.near;
+  const grade = forStyle(theme.grade, style) || {};
+  const job = tileImg(tileUrl(src, 4, 7, 6)).then((im) => {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.filter = `saturate(${grade.saturation ?? 1}) contrast(${grade.contrast ?? 1}) brightness(${grade.brightness ?? 1})`;
+    g.drawImage(im, 0, 0, 256, 256);
+    g.filter = 'none';
+    if (theme.tint) { g.globalAlpha = theme.tint.alpha; g.fillStyle = theme.tint.color; g.fillRect(0, 0, 256, 256); g.globalAlpha = 1; }
+    return c.toDataURL('image/jpeg', 0.85);
+  });
+  job.catch(() => swatches.delete(key));
+  swatches.set(key, job);
+  return job;
+}

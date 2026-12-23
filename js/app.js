@@ -6,7 +6,7 @@ import { buildTimeline, PALETTE, FOVY_DEG, INTROS, OUTROS } from './timeline.js'
 import { findCountry, distanceKm, prepareFeature } from './geo.js';
 import { exportMp4 } from './exporter.js';
 import { MODES, MODE_ORDER, defaultMode, routeKey, fetchRoute } from './paths.js';
-import { globeThumb } from './globethumb.js';
+import { globeThumb, mapSwatch } from './globethumb.js';
 import { journeySample } from './sample-journey.js';
 import { getProject, saveProject, addRender } from './projects.js';
 
@@ -907,15 +907,25 @@ function drawLinePreview(cv, style, color) {
   // origin dot
   g.fillStyle = '#fff'; g.beginPath(); g.arc(...a, 4, 0, Math.PI * 2); g.fill();
 }
+// card backgrounds: the selected map as it looks up close (graded + tinted), base colour until it loads
+function setCardMap(box, th) {
+  const style = state.settings.style, want = `${th.id}|${style}`;
+  box.dataset.map = want;
+  box.querySelectorAll('.lt').forEach((el) => { el.style.backgroundColor = th.base; });
+  mapSwatch(th, { style }).then((url) => {
+    if (box.dataset.map !== want) return; // a newer map was picked meanwhile
+    box.querySelectorAll('.lt').forEach((el) => { el.style.backgroundImage = `url(${url})`; });
+  }).catch(() => {});
+}
 let paintLineStyles = () => {};
 function bindLineStyles() {
   const s = state.settings, box = $('lineStyles');
   box.innerHTML = LINE_STYLES.map((ls) => `<button class="lcard" data-ls="${ls.id}"><div class="lt"><canvas width="220" height="105"></canvas></div><b>${ls.name}</b></button>`).join('');
   paintLineStyles = () => {
-    const col = firstRouteColor(), thumb = `url(${themeThumb(themeOf(s.mapTheme))})`;
+    const col = firstRouteColor();
+    setCardMap(box, themeOf(s.mapTheme));
     box.querySelectorAll('.lcard').forEach((b) => {
       b.classList.toggle('on', b.dataset.ls === (s.lineStyle || 'line'));
-      b.querySelector('.lt').style.backgroundImage = thumb;
       drawLinePreview(b.querySelector('canvas'), b.dataset.ls, col);
     });
     $('lineStyleName').textContent = (LINE_STYLES.find((x) => x.id === (s.lineStyle || 'line')) || LINE_STYLES[0]).name;
@@ -948,10 +958,10 @@ function bindLabels() {
   $('labelFlag').addEventListener('change', (e) => set({ flag: e.target.checked }));
   $('labelCaps').addEventListener('change', (e) => set({ caps: e.target.checked }));
   paintLabels = () => {
-    const L = labelOpts(), th = themeOf(s.mapTheme), thumb = `url(${themeThumb(th)})`;
+    const L = labelOpts(), th = themeOf(s.mapTheme);
+    setCardMap(box, th);
     box.querySelectorAll('.lcard').forEach((b) => {
       b.classList.toggle('on', b.dataset.lb === L.style);
-      b.querySelector('.lt').style.backgroundImage = thumb;
       overlay.previewLabel(b.querySelector('canvas'), { ...L, style: b.dataset.lb === 'auto' ? (s.style === 'journey' ? 'pill' : 'shadow') : b.dataset.lb }, 'Lisbon', 'PT', th.ink);
     });
     fonts.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.font === L.font));
