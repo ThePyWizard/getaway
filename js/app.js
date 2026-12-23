@@ -6,6 +6,7 @@ import { buildTimeline, PALETTE, FOVY_DEG, INTROS, OUTROS } from './timeline.js'
 import { findCountry, distanceKm, prepareFeature } from './geo.js';
 import { exportMp4 } from './exporter.js';
 import { MODES, MODE_ORDER, defaultMode, routeKey, fetchRoute } from './paths.js';
+import { globeThumb } from './globethumb.js';
 import { journeySample } from './sample-journey.js';
 import { getProject, saveProject, addRender } from './projects.js';
 
@@ -599,6 +600,30 @@ function routeColorLabel(rc) {
   if (ROUTE_PALETTES[rc]) return ROUTE_PALETTES[rc].name;
   return rc.toUpperCase();
 }
+// ================= MAP THEME DOCK: round globes under the preview =================
+let chooseTheme = () => {};
+function toggleThemeDock(open = $('themeDock').hidden) {
+  $('themeDock').hidden = !open;
+  $('themePill').classList.toggle('open', open);
+}
+function bindThemeDock() {
+  const list = $('tdList'), s = state.settings;
+  list.innerHTML = MAP_THEMES.map((th) => `<button class="td" data-theme="${th.id}" title="${esc(th.blurb)}"><span class="tg" style="background:radial-gradient(circle at 35% 30%, ${th.base}, #000 120%)"><img alt="" /></span>${esc(th.name)}</button>`).join('');
+  const paint = () => list.querySelectorAll('.td').forEach((b) => {
+    const th = MAP_THEMES.find((t) => t.id === b.dataset.theme), img = b.querySelector('img');
+    globeThumb(th, { style: s.style }).then((url) => { img.src = url; img.classList.add('ok'); }).catch(() => {});
+  });
+  paint();
+  repaintThemeDock = paint;
+  list.addEventListener('click', (e) => { const b = e.target.closest('.td'); if (b) chooseTheme(b.dataset.theme); });
+  $('tdMore').addEventListener('click', () => { toggleThemeDock(false); showPane('look'); });
+  const dock = $('themeDock');
+  ['click', 'dblclick', 'pointerdown'].forEach((ev) => dock.addEventListener(ev, (e) => e.stopPropagation()));
+  document.addEventListener('click', (e) => { if (!dock.hidden && !e.target.closest('#themePill')) toggleThemeDock(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dock.hidden) toggleThemeDock(false); });
+}
+let repaintThemeDock = () => {};
+
 function bindLook() {
   const s = state.settings;
   const grid = $('themes');
@@ -611,16 +636,23 @@ function bindLook() {
   }).join('');
   const markTheme = () => {
     grid.querySelectorAll('.theme').forEach((b) => b.classList.toggle('on', b.dataset.theme === s.mapTheme));
+    $('tdList').querySelectorAll('.td').forEach((b) => b.classList.toggle('on', b.dataset.theme === s.mapTheme));
     $('themeName').textContent = themeOf(s.mapTheme).name;
   };
-  grid.addEventListener('click', (e) => {
-    const b = e.target.closest('.theme'); if (!b) return;
-    s.mapTheme = b.dataset.theme;
+  chooseTheme = (id) => {
+    if (!MAP_THEMES.some((t) => t.id === id)) return;
+    s.mapTheme = id;
     // a light map gets the vehicle outline (the white plane disappears on it); dark maps don't need it
     s.vehicleOutline = isLightTheme(s.mapTheme); $('vehicleOutline').checked = s.vehicleOutline; scene.setVehicleOutline(s.vehicleOutline);
     markTheme(); applyLook(); store.save(); paintLineStyles(); paintLabels(); paintBackgrounds(); paintPulses();
     if (ready()) { setPlaying(false); seek(state.t); } else drawFrame(state.t, 0);
+  };
+  grid.addEventListener('click', (e) => {
+    const b = e.target.closest('.theme'); if (!b) return;
+    chooseTheme(b.dataset.theme);
   });
+  bindThemeDock();
+  markTheme();
   const sw = $('routeColors');
   const pal = (c) => `linear-gradient(135deg, ${c.map((x, i) => `${x} ${(i / c.length) * 100}% ${((i + 1) / c.length) * 100}%`).join(', ')})`;
   sw.innerHTML = '<button class="swatch auto" data-rc="auto">Auto</button>'
@@ -659,7 +691,7 @@ function bindLook() {
     markTheme(); syncHighlight(); setColor('auto'); paintBackgrounds(); paintPulses();
     toast('Look reset to Satellite, auto colours');
   });
-  $('themePill').addEventListener('click', () => showPane('look'));
+  $('themePill').addEventListener('click', (e) => { e.stopPropagation(); toggleThemeDock(); });
   markTheme(); markColor();
   // every slider paints its blue fill up to the knob
   const fillAll = () => document.querySelectorAll('.pane input[type=range]').forEach(setRangeFill);
@@ -1024,7 +1056,7 @@ function setStyle(st) {
   state.settings.style = st;
   document.querySelectorAll('#styles button').forEach((x) => x.classList.toggle('on', x.dataset.style === st));
   $('routeColorName').textContent = routeColorLabel(state.settings.routeColor);
-  paintLineStyles(); paintLabels(); paintPulses();
+  paintLineStyles(); paintLabels(); paintPulses(); repaintThemeDock();
   overlay.reset(); rebuild(); setPlaying(false); seek(ready() ? state.tl.legs[0]?.t1 ?? 1.6 : 1.6);
   toast(st === 'journey' ? 'Journey style: roads, ferries & vehicles' : 'Recap style: colourful flight arcs');
 }

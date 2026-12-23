@@ -213,6 +213,10 @@ Matched to how the reference films Johor Bahru → Singapore (18 km), in Recap s
 
 Options → **Vehicle outline** draws a black edge around the 3D plane, car, bus and other vehicles (Cesium's model silhouette), so the white plane stays visible on light maps. Picking a map turns it on for light maps (Paper, Atlas, Vintage, Terrain, Ocean) and off for dark ones. You can switch it either way afterwards. The edge is about 1.6 px at 1080p and keeps the same proportion in previews and exports.
 
+## Map theme dock
+
+Click the map pill at the top right of the preview (it shows the current map, e.g. "Satellite") to open a dock of round globes, one per map theme. Click a globe to switch maps right away. The dock stays open so you can compare, and closes on a click outside or Esc. The grid button at its end opens the Look panel with every option. Each globe is drawn in the browser by `js/globethumb.js` from the theme's own whole-world imagery (zoom-1 tiles), with its colour grade and tint, so the thumbnail matches the map you'll get.
+
 ## Full-screen preview and UI size
 
 - **Full screen:** the ⛶ button at the bottom-right of the preview, the **F** key, or a double-click on the preview. In full screen, click the picture or press Space to play/pause. The controls and cursor hide after about 2 s of playback; move the mouse to bring them back. Esc or F exits. On iPhone, where browsers can't full-screen a page, the preview fills the page instead.
