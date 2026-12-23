@@ -86,12 +86,17 @@ export function legDuration(km, speed) {
   // fitted to the reference: 292 km ≈ 0.5 s, 4350 km ≈ 1.25 s
   return Math.max(0.4, 0.0726 * Math.pow(km, 0.34)) / speed;
 }
+// 0 for long hops, rising to 1 for very short ones: the reference films short hops close and
+// oblique (Johor Bahru → Singapore, 18 km: island fills the frame, ~33° tilt, visibly arched path)
+const shortness = (km) => 1 - clamp01(km / 150);
 export function legRange(km) { // camera distance to target (m)
-  return clamp(22 * Math.pow(Math.max(km, 1), 0.66), 90, 8500) * 1000;
+  const close = clamp(Math.pow(Math.max(km, 1) / 250, 0.3), 0.5, 1);
+  return clamp(22 * Math.pow(Math.max(km, 1), 0.66) * close, 35, 8500) * 1000;
 }
 export function legTilt(km) { // degrees from nadir
-  return clamp(16 + 9 * Math.log10(Math.max(km, 1) / 100), 14, 36);
+  return Math.max(clamp(16 + 9 * Math.log10(Math.max(km, 1) / 100), 14, 36), 14 + 22 * shortness(km));
 }
+export const legArcHeight = (km) => Math.min((0.085 + 0.12 * shortness(km)) * km, 950) * 1000; // m
 export const planeEase = (x) => {
   // sine in/out blended with smoothstep: zero speed at takeoff and touchdown (no jolt when the
   // parked plane starts rolling), with a brisk enough cruise in the middle
@@ -213,18 +218,21 @@ export function buildTimeline(trip, settings, countryByIso) {
     let leg;
     if (mode === 'plane') {
       const km = gc;
-      const Hm = journey ? Math.min(0.06 * km, 700) * 1000 : Math.min(0.085 * km, 950) * 1000;
+      const Hm = journey ? Math.min(0.06 * km, 700) * 1000 : legArcHeight(km);
       const dur = journey ? journeyDuration(km, mode, speed) : legDuration(km, speed);
       const cam = journey ? journeyCam(km, km, mode) : { range: legRange(km), tilt: legTilt(km) };
       leg = { mode, km, H: Hm, dur, ...cam };
       leg.arc = makeArc(aV, bV, Hm);
-      // a much shorter hop after a long one (KL → Johor Bahru → Singapore): zoom in on the
-      // departure city first, while the plane waits there, so the short flight is seen up close
+      // a much shorter hop after a long one (KL → Johor Bahru → Singapore): like the reference,
+      // the camera pushes in on the departure city as soon as the plane lands there (one move, no
+      // pause), so the short flight takes off already framed up close. Stretches the stop only
+      // when the push-in needs longer than the normal stop.
       const prev = legs[legs.length - 1];
       if (!journey && prev && prev.range > leg.range * 1.8) {
-        leg.zoomIn = clamp(0.34 * Math.log2(prev.range / leg.range), 0.35, 1.1) / speed;
-        leg.dur = Math.max(leg.dur, 0.62 / speed);
-        t += leg.zoomIn;
+        const zoom = clamp(0.25 * Math.log2(prev.range / leg.range), 0.3, 0.75) / speed;
+        leg.zoomIn = Math.max(zoom, t - prev.t1); // runs from landing to take-off
+        t += Math.max(0, zoom - (t - prev.t1));
+        leg.dur = Math.max(leg.dur, 0.45 / speed);
       }
     } else {
       let coords = null, pending = false;

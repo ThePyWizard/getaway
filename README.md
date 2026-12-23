@@ -204,7 +204,10 @@ On touch screens, each stop's move up, move down and delete buttons are always v
 
 ## Short hops after long flights
 
-In Recap style, when a flight is much shorter than the one before it (camera range under 1/1.8 of the previous one, e.g. Kuala Lumpur → Johor Bahru → Singapore), the camera first zooms in on the departure city while the plane waits there (0.35–1.1 s, longer for bigger jumps in scale). The short flight then plays already framed close up, and lasts at least 0.62 s.
+Matched to how the reference films Johor Bahru → Singapore (18 km), in Recap style:
+- **Closer, tilted camera, higher arc:** hops under ~250 km get a closer camera. At 18 km it's about 74 km away and tilted about 33°, so Singapore fills the frame. Under 150 km the path also arcs higher, so it reads as a curve instead of a flat line.
+- **One continuous push-in:** when a hop is much shorter than the flight before it, the camera starts pushing in on the departure city the moment the plane lands there. There's no hold first. The push-in takes 0.3–0.75 s and only lengthens the stop when it needs more time than a normal stop.
+- **The flight stays quick:** at least 0.45 s.
 
 ## Vehicle outline
 
