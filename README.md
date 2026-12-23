@@ -124,7 +124,7 @@ Themes are defined in `js/themes.js`; adding one is a single entry (tile URL, ma
 Pick one under **Options → Animation style**.
 
 - **Recap**: every hop is a flight on a colourful arc, with a stats screen at the end. Matches `around-the-world-…mp4`.
-- **Journey**: each leg has its own transport (✈️ flight, 🚗 car, 🚐 bus/van, 🛵 motorbike, ⛴️ ferry, 🥾 hike). Click the icon between two places to change it. Car, bus, motorbike and hike legs follow real roads and trails from the free OpenStreetMap routing service (routing.openstreetmap.de); routes are fetched in the background and saved with the trip. Ferries draw a smooth curve over the water. Matches `Video-33813.mp4`; the ··· menu has *Load sample: Philippines journey*, a 99-stop recreation of that video.
+- **Journey**: each leg has its own transport (✈️ flight, 🚗 car, 🚐 bus/van, 🛵 motorbike, ⛴️ ferry, 🥾 hike). Click the icon between two places to change it. Car, bus, motorbike and hike legs follow real roads and trails from the free OpenStreetMap routing service (routing.openstreetmap.de); routes are fetched in the background and saved with the trip. Ferries draw a smooth curve over the water. Flights move exactly as in Recap: the same arc, pacing, camera, ground shadow and short-hop push-in. Matches `Video-33813.mp4`; the ··· menu has *Load sample: Philippines journey*, a 99-stop recreation of that video.
 
 ### Journey style, measured from Video-33813.mp4 (720×1280, 30 fps, 145.6 s)
 

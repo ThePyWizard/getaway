@@ -218,9 +218,10 @@ export function buildTimeline(trip, settings, countryByIso) {
     let leg;
     if (mode === 'plane') {
       const km = gc;
-      const Hm = journey ? Math.min(0.06 * km, 700) * 1000 : legArcHeight(km);
-      const dur = journey ? journeyDuration(km, mode, speed) : legDuration(km, speed);
-      const cam = journey ? journeyCam(km, km, mode) : { range: legRange(km), tilt: legTilt(km) };
+      // flights move the same way in both styles (Recap's arc, pacing and camera)
+      const Hm = legArcHeight(km);
+      const dur = legDuration(km, speed);
+      const cam = { range: legRange(km), tilt: legTilt(km) };
       leg = { mode, km, H: Hm, dur, ...cam };
       leg.arc = makeArc(aV, bV, Hm);
       // a much shorter hop after a long one (KL → Johor Bahru → Singapore): like the reference,
@@ -228,7 +229,7 @@ export function buildTimeline(trip, settings, countryByIso) {
       // pause), so the short flight takes off already framed up close. Stretches the stop only
       // when the push-in needs longer than the normal stop.
       const prev = legs[legs.length - 1];
-      if (!journey && prev && prev.range > leg.range * 1.8) {
+      if (prev && prev.range > leg.range * 1.8) {
         const zoom = clamp(0.25 * Math.log2(prev.range / leg.range), 0.3, 0.75) / speed;
         leg.zoomIn = Math.max(zoom, t - prev.t1); // runs from landing to take-off
         t += Math.max(0, zoom - (t - prev.t1));
@@ -506,8 +507,9 @@ function rawCameraJourney(tl, t) {
       [lon, lat] = toLonLat(slerp(sv, pv, 0.35));
     } else ({ lon, lat } = arcPoint(leg, L));
     const zoomIn = leg.range < r0; // closing in: zoom early; widening: zoom over most of the leg
-    const k = smooth(x / (zoomIn ? 0.6 : 0.45));
-    const bump = leg.mode === 'plane' ? 1 + 0.25 * Math.sin(Math.PI * x) : 1;
+    const plane = leg.mode === 'plane'; // flights: the same camera move as Recap
+    const k = smooth(x / (plane ? 0.55 : zoomIn ? 0.6 : 0.45));
+    const bump = plane ? 1 + 0.3 * Math.sin(Math.PI * x) : 1;
     const range = Math.exp(lerp(Math.log(r0), Math.log(leg.range), k)) * bump;
     return { lon, lat, range, tilt: lerp(t0, leg.tilt, k), heading: 0 };
   };
@@ -516,7 +518,12 @@ function rawCameraJourney(tl, t) {
     if (t <= leg.t1) {
       if (t >= leg.t0) return camForLeg(leg, t);
       const prev = legs[i - 1], a = places[leg.a];
-      return { lon: a.lon, lat: a.lat, range: prev.range, tilt: prev.tilt, heading: 0 };
+      const hold = { lon: a.lon, lat: a.lat, range: prev.range, tilt: prev.tilt, heading: 0 };
+      if (leg.zoomIn && t > leg.t0 - leg.zoomIn) { // push in before a short hop, as in Recap
+        const k = easeInOutCubic((t - (leg.t0 - leg.zoomIn)) / leg.zoomIn);
+        return { ...hold, range: Math.exp(lerp(Math.log(prev.range), Math.log(leg.range), k)), tilt: lerp(prev.tilt, leg.tilt, k) };
+      }
+      return hold;
     }
   }
   return outroFrom();

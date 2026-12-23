@@ -582,7 +582,7 @@ export class GlobeScene {
       }
       const smat = this._trailMaterial('#000000', 0.28, 1.0, 1.0);
       let shadowPrim = null;
-      if (leg.H > 2000 && !journey && ls !== 3) {
+      if (leg.H > 2000 && !leg.path && ls !== 3) { // flights cast a ground shadow in both styles
         shadowPrim = this._add(new Cesium.GroundPolylinePrimitive({
           geometryInstances: new Cesium.GeometryInstance({
             geometry: new Cesium.GroundPolylineGeometry({ positions: gpos, width: lineW * 0.9 }),
