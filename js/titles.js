@@ -9,6 +9,7 @@ const MONO = '"JetBrains Mono", "SF Mono", Menlo, monospace';
 
 export const TITLE_ANIMS = [
   { id: 'auto', name: 'Match intro', blurb: 'Each intro brings its own title' },
+  { id: 'orbit', name: 'Around the globe', blurb: 'Swings round the Earth in 3D' },
   { id: 'swipe', name: 'Swipe', blurb: 'Rushes in from the side' },
   { id: 'rise', name: 'Letters rise', blurb: 'Letter by letter, accent bar' },
   { id: 'reveal', name: 'Reveal', blurb: 'Slides up from behind a line' },
@@ -22,7 +23,7 @@ export const TITLE_ANIMS = [
   { id: 'elegant', name: 'Elegant', blurb: 'Serif between two thin rules' },
 ];
 // what "Match intro" plays for each intro (the titles those intros always had)
-const BY_INTRO = { classic: 'swipe', spin: 'rise', dive: 'zoom', drone: 'lower', fade: 'elegant' };
+const BY_INTRO = { classic: 'orbit', spin: 'rise', dive: 'zoom', drone: 'lower', fade: 'elegant' };
 export const titleAnimFor = (anim, intro) => (anim && anim !== 'auto' && TITLE_ANIMS.some((a) => a.id === anim) ? anim : BY_INTRO[intro] || 'swipe');
 
 const facts = (st) => `${st.places} places · ${st.countries} ${st.countries === 1 ? 'country' : 'countries'} · ${Math.round(st.km).toLocaleString('en-US')} km`;
@@ -46,6 +47,53 @@ export function drawTitleAnim(ctx, id, t, o) {
 }
 
 const DRAW = {
+  // 3D: the letters sit on a ring around the globe. They swing in from the far side (small, squashed,
+  // blurred), settle flat facing the camera, then keep turning and sweep past the camera on the left,
+  // growing as they go. As in the reference's opening.
+  orbit(ctx, t, { W, H, Y, k, title, tin, tout }) {
+    const uIn = clamp01((t - tin) / 0.7), uOut = clamp01((t - tout) / 0.55);
+    const a = smooth((t - tin) / 0.12) * (1 - smooth((t - tout - 0.3) / 0.25));
+    if (a <= 0.003) return;
+    const R = 0.62 * W, F = 1.5 * W; // ring radius, camera distance
+    // ring angle (+ = round to the right / far side), with a slow drift while it holds
+    const hold = clamp01((t - tin - 0.7) / Math.max(0.2, tout - tin - 0.7));
+    const theta = 1.15 * Math.pow(1 - uIn, 2.2) + 0.05 * (0.5 - hold) * uIn - 1.0 * Math.pow(uOut, 1.8);
+    // leaving, it also comes toward the camera: everything grows round the centre
+    const grow = 1 + 1.5 * Math.pow(uOut, 2);
+    // curvature: wrapped round the globe while arriving, almost flat while it holds, bending toward
+    // the camera as it leaves (so the exit grows, the way it flies past the viewer)
+    const kappa = uOut > 0 ? 0.2 - 0.9 * smooth(uOut * 1.2) : 0.2 + 1.0 * Math.pow(1 - uIn, 1.5);
+    ctx.font = `700 ${50 * k}px ${FONT}`;
+    let size = 50 * k;
+    const tw0 = ctx.measureText(title).width;
+    if (tw0 > W * 0.86) { size *= (W * 0.86) / tw0; ctx.font = `700 ${size}px ${FONT}`; }
+    const chars = [...title], widths = chars.map((c) => ctx.measureText(c).width);
+    const total = widths.reduce((x, y) => x + y, 0);
+    const speed = (uIn < 1 ? 1.15 * 2.2 * Math.pow(1 - uIn, 1.2) / 0.7 : 0) + 1.0 * 1.8 * Math.pow(uOut, 0.8) / 0.55;
+    const blur = Math.min(14, speed * 3.2) * k;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255,255,255,0.97)';
+    if (blur > 0.4) ctx.filter = `blur(${blur.toFixed(1)}px)`;
+    shadow(ctx, k, 0.55, 14);
+    let acc = 0;
+    for (let i = 0; i < chars.length; i++) {
+      const off = acc + widths[i] / 2 - total / 2; acc += widths[i];
+      if (chars[i] === ' ') continue;
+      const phi = theta + off / R;
+      const c = Math.cos(phi);
+      if (c <= 0.05) continue; // turned away round the back
+      const z = kappa * R * (1 - c);
+      const sp = F / Math.max(F * 0.25, F + z);
+      const x = W / 2 + R * Math.sin(phi) * sp * grow;
+      ctx.save();
+      ctx.globalAlpha = a * clamp01((c - 0.05) / 0.35);
+      ctx.translate(x, Y);
+      ctx.scale(Math.max(0.05, c) * sp * grow, sp * grow);
+      ctx.fillText(chars[i], 0, 0);
+      ctx.restore();
+    }
+  },
+
   // rushes in from the right with motion blur, leaves to the left
   swipe(ctx, t, { W, H, Y, k, title, tin, tout }) {
     const p = easeOutCubic((t - tin) / 0.52), q = easeInCubic((t - tout) / 0.42);

@@ -231,9 +231,10 @@ Under the **Opening title** box in the Options tab, *Ideas from your trip* shows
 
 **Options → Title animation** picks how the opening title appears, separately from the intro. Each one works in both Recap and Journey and over any map: white type, a soft shadow and the video's accent colour.
 - **Match intro** (default): each intro plays its own title, as before.
+- **Around the globe** (the Classic intro's title, as in the reference video): a 3D title. The letters sit on a ring around the globe. They swing in from the right, squashed and blurred as if coming round the far side, then settle flat at the centre with a slow drift. On the way out they sweep left and grow as they pass the camera.
 - **The others:** Swipe, Letters rise, Reveal, Departures (an airport split-flap board), Passport stamp, Flight path (a small plane draws the title in), Cinematic, Glow, Zoom through, Lower third and Elegant.
 - **The cards** play the real animation with your own title over the current map: hover to play, click to choose and watch it on the video.
-- **Position:** every intro keeps the first city in the middle of the frame (measured at 40–55% of the height while the title shows), with its label just above it. Titles therefore sit below it, at 60% of the height (lower in wide formats), so they never cover the first city's dot or label. Lower third stays at the bottom.
+- **Position:** titles sit in the centre of the frame, where every intro also keeps the first city. The first city's dot and label wait until the title is on its way out (as in the reference), but never past the first take-off. Lower third stays at the bottom.
 - **Timing:** a title picked on its own stays at least 1.5 s, and also plays with the "Straight in" intro.
 - **Code:** `js/titles.js` (`TITLE_ANIMS`, `drawTitleAnim()`), shared by the video and the cards.
 

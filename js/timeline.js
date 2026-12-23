@@ -270,6 +270,13 @@ export function buildTimeline(trip, settings, countryByIso) {
 
   // first-seen times for places
   if (places.length) places[stopPlace[0]].firstSeen = intro === 'classic' ? (journey ? 0.85 : T.firstCountry) : firstAppear;
+  // the opening title holds the centre of the frame, where every intro keeps the first city: its
+  // label waits until the title is on its way out (as in the reference), but not past take-off
+  const tw = titleWindow(intro, settings.titleAnim);
+  if (places.length && settings.showTitle !== false && (trip.title || '').trim() && tw.titleIn >= 0) {
+    const p0 = places[stopPlace[0]];
+    p0.firstSeen = Math.max(p0.firstSeen, Math.min(tw.titleOut + 0.4, legs.length ? legs[0].t0 : Infinity));
+  }
   for (const leg of legs) {
     const b = places[leg.b];
     b.firstSeen = Math.min(b.firstSeen, leg.t1 - 0.12);

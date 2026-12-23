@@ -891,9 +891,6 @@ export class Overlay {
     drawTitleAnim(ctx, tl.titleAnim || 'swipe', t, {
       W: this.W, H: this.H, k, title: tl.title, stats: tl.stats, accent: this.accent || '#1557FF',
       tin: tl.titleIn ?? 0.95, tout: tl.titleOut ?? 2.15,
-      // every intro keeps the first city in the middle of the frame (its dot measured at 40-55%
-      // of the height while the title shows) with its label just above: the title sits below it
-      y: Math.max(this.H * 0.6, this.H * 0.55 + 70 * k),
     });
   }
 
