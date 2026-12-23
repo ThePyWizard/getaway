@@ -261,10 +261,6 @@
         <div id="loading"><div class="spinner"></div></div>
         <div id="previewEmpty" class="preview-empty" hidden><span>Add two places<br/>to see a flight</span></div>
       </div>
-      <div class="theme-dock" id="themeDock" hidden>
-        <div class="td-list" id="tdList"></div>
-        <button class="td-more" id="tdMore" title="All map styles and options"><svg><use href="#i-grid"/></svg></button>
-      </div>
     </div>
 
     <div class="zoom" title="Preview zoom">
@@ -281,6 +277,14 @@
       </div>
       <button class="fs-btn" id="fsBtn" title="Full screen (F)" aria-label="Full screen"><svg class="ifs"><use href="#i-fs"/></svg><svg class="ifsx"><use href="#i-fsx"/></svg></button>
       <div class="scrub" id="scrub"><div class="scrub-fill" id="scrubFill"></div><div class="scrub-dots" id="scrubDots"></div><div class="scrub-knob" id="scrubKnob"></div></div>
+      <div class="theme-dock" id="themeDock" hidden>
+        <button class="td-close round-btn" id="tdClose" title="Done"><svg><use href="#i-chev"/></svg></button>
+        <div class="td-wheel">
+          <div class="td-list" id="tdList"></div>
+          <div class="td-lens" aria-hidden="true"></div>
+        </div>
+        <button class="td-more" id="tdMore" title="All map styles and options"><svg><use href="#i-grid"/></svg></button>
+      </div>
       <div class="chapters">
         <button class="round-btn" id="prevCh" title="Previous"><svg><use href="#i-chev"/></svg></button>
         <div class="ch-center">

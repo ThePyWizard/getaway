@@ -213,9 +213,13 @@ Matched to how the reference films Johor Bahru → Singapore (18 km), in Recap s
 
 Options → **Vehicle outline** draws a black edge around the 3D plane, car, bus and other vehicles (Cesium's model silhouette), so the white plane stays visible on light maps. Picking a map turns it on for light maps (Paper, Atlas, Vintage, Terrain, Ocean) and off for dark ones. You can switch it either way afterwards. The edge is about 1.6 px at 1080p and keeps the same proportion in previews and exports.
 
-## Map theme dock
+## Map theme carousel
 
-Click the map pill at the top right of the preview (it shows the current map, e.g. "Satellite") to open a dock of round globes, one per map theme. Click a globe to switch maps right away. The dock stays open so you can compare, and closes on a click outside or Esc. The grid button at its end opens the Look panel with every option. Each globe is drawn in the browser by `js/globethumb.js` from the theme's own whole-world imagery (zoom-1 tiles), with its colour grade and tint, so the thumbnail matches the map you'll get.
+Click the map pill at the top right of the preview (it shows the current map, e.g. "Satellite"). Under the scrubber, the chapter strip turns into a sideways carousel of round globes, one per map theme. It takes exactly the strip's height, so the preview keeps its size.
+- **Choosing:** scroll, swipe, use the mouse wheel or the ← → keys. Whichever globe snaps into the blue centre ring becomes the map, applied once the carousel settles. Globes grow as they near the ring. Clicking a globe brings it to the centre.
+- **Closing:** ⌄ or Esc closes it. The grid button opens the Look panel with every option.
+- **On phones** it's a compact 40 px row without labels.
+- **The globes:** each one is drawn in the browser by `js/globethumb.js` from the theme's own whole-world imagery (zoom-1 tiles), with its colour grade and tint.
 
 ## Full-screen preview and UI size
 

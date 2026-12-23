@@ -600,29 +600,83 @@ function routeColorLabel(rc) {
   if (ROUTE_PALETTES[rc]) return ROUTE_PALETTES[rc].name;
   return rc.toUpperCase();
 }
-// ================= MAP THEME DOCK: round globes under the preview =================
+// ================= MAP THEME CAROUSEL =================
+// Opened from the map pill, it takes the chapter strip's place under the scrubber (the preview keeps
+// its size). Scroll / swipe sideways: whichever globe snaps into the centre ring becomes the map.
 let chooseTheme = () => {};
+let repaintThemeDock = () => {};
+let centreThemeDock = () => {};
 function toggleThemeDock(open = $('themeDock').hidden) {
   $('themeDock').hidden = !open;
+  document.querySelector('.player').classList.toggle('maps', open);
   $('themePill').classList.toggle('open', open);
+  if (open) centreThemeDock(true);
 }
 function bindThemeDock() {
   const list = $('tdList'), s = state.settings;
-  list.innerHTML = MAP_THEMES.map((th) => `<button class="td" data-theme="${th.id}" title="${esc(th.blurb)}"><span class="tg" style="background:radial-gradient(circle at 35% 30%, ${th.base}, #000 120%)"><img alt="" /></span>${esc(th.name)}</button>`).join('');
-  const paint = () => list.querySelectorAll('.td').forEach((b) => {
+  list.innerHTML = '<i class="td-pad"></i>' + MAP_THEMES.map((th) => `<button class="td" data-theme="${th.id}" title="${esc(th.blurb)}"><span class="tg" style="background:radial-gradient(circle at 35% 30%, ${th.base}, #000 120%)"><img alt="" /></span><span>${esc(th.name)}</span></button>`).join('') + '<i class="td-pad"></i>';
+  const items = [...list.querySelectorAll('.td')];
+  const paint = () => items.forEach((b) => {
     const th = MAP_THEMES.find((t) => t.id === b.dataset.theme), img = b.querySelector('img');
     globeThumb(th, { style: s.style }).then((url) => { img.src = url; img.classList.add('ok'); }).catch(() => {});
   });
   paint();
   repaintThemeDock = paint;
-  list.addEventListener('click', (e) => { const b = e.target.closest('.td'); if (b) chooseTheme(b.dataset.theme); });
+
+  // globes swell as they near the ring
+  const centreX = () => list.scrollLeft + list.clientWidth / 2;
+  const magnify = () => {
+    const c = centreX();
+    for (const b of items) {
+      const d = Math.min(1, Math.abs(b.offsetLeft + b.offsetWidth / 2 - c) / (b.offsetWidth * 1.6));
+      b.style.setProperty('--s', (1 - 0.3 * d).toFixed(3));
+      b.style.setProperty('--o', (1 - 0.5 * d).toFixed(3));
+    }
+  };
+  const nearest = () => {
+    const c = centreX();
+    return items.reduce((best, b) => (Math.abs(b.offsetLeft + b.offsetWidth / 2 - c) < Math.abs(best.offsetLeft + best.offsetWidth / 2 - c) ? b : best), items[0]);
+  };
+  const scrollTo = (b, instant) => list.scrollTo({ left: b.offsetLeft + b.offsetWidth / 2 - list.clientWidth / 2, behavior: instant ? 'instant' : 'smooth' });
+  centreThemeDock = (instant) => {
+    const b = items.find((x) => x.dataset.theme === s.mapTheme) || items[0];
+    requestAnimationFrame(() => { scrollTo(b, instant); magnify(); });
+  };
+  // the map changes once the carousel settles, not on every pixel of scroll (new tiles cost)
+  let settleTimer = null, raf = 0;
+  const settle = () => {
+    const b = nearest();
+    if (b.dataset.theme !== s.mapTheme) chooseTheme(b.dataset.theme);
+  };
+  list.addEventListener('scroll', () => {
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; magnify(); });
+    clearTimeout(settleTimer); settleTimer = setTimeout(settle, 160);
+  }, { passive: true });
+  // a mouse wheel scrolls it sideways, one map per notch
+  let wheelLock = 0;
+  list.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // trackpad sideways swipe: native
+    e.preventDefault();
+    if (Date.now() < wheelLock) return;
+    wheelLock = Date.now() + 160;
+    const i = items.indexOf(nearest()) + Math.sign(e.deltaY);
+    if (items[i]) scrollTo(items[i]);
+  }, { passive: false });
+  list.addEventListener('click', (e) => { const b = e.target.closest('.td'); if (b) scrollTo(b); });
   $('tdMore').addEventListener('click', () => { toggleThemeDock(false); showPane('look'); });
-  const dock = $('themeDock');
-  ['click', 'dblclick', 'pointerdown'].forEach((ev) => dock.addEventListener(ev, (e) => e.stopPropagation()));
-  document.addEventListener('click', (e) => { if (!dock.hidden && !e.target.closest('#themePill')) toggleThemeDock(false); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dock.hidden) toggleThemeDock(false); });
+  $('tdClose').addEventListener('click', () => toggleThemeDock(false));
+  document.addEventListener('keydown', (e) => {
+    if ($('themeDock').hidden || ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    if (e.key === 'Escape') toggleThemeDock(false);
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const b = items[items.indexOf(nearest()) + (e.key === 'ArrowRight' ? 1 : -1)];
+      if (b) scrollTo(b);
+    }
+  }, true);
+  window.addEventListener('resize', () => { if (!$('themeDock').hidden) centreThemeDock(true); });
 }
-let repaintThemeDock = () => {};
+
 
 function bindLook() {
   const s = state.settings;
@@ -637,6 +691,7 @@ function bindLook() {
   const markTheme = () => {
     grid.querySelectorAll('.theme').forEach((b) => b.classList.toggle('on', b.dataset.theme === s.mapTheme));
     $('tdList').querySelectorAll('.td').forEach((b) => b.classList.toggle('on', b.dataset.theme === s.mapTheme));
+    if (!$('themeDock').hidden) centreThemeDock();
     $('themeName').textContent = themeOf(s.mapTheme).name;
   };
   chooseTheme = (id) => {
