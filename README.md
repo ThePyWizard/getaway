@@ -202,6 +202,19 @@ Under 820 px wide, the editor switches to a phone layout:
 
 On touch screens, each stop's move up, move down and delete buttons are always visible, instead of only on hover. The phone preview renders at 0.4× resolution to save the GPU; exports are always full resolution. Exporting needs WebCodecs: Chrome on Android, and Safari on iOS 16.4 or later.
 
+## How Journey picks vehicles and roads
+
+- **Transport mode per leg:** each stop stores how you travelled *into* it (`stop.mode`). If you never picked one, the distance decides: over 300 km is a flight, otherwise a car. Change it from the vehicle icon between two stops in the route list.
+- **Roads:**
+  - Car, bus and motorbike legs ask the OpenStreetMap routing service for a real road; hikes ask for a footpath.
+  - Ferries are drawn as a curved sea crossing.
+  - The road is saved on the stop, so it's only fetched once.
+- **While waiting** the leg is drawn as a straight line, shown as "finding road…".
+- **No road exists** (open sea, or a detour more than 4× the straight distance): the leg stays straight, marked "no road · straight". Try Ferry instead.
+- **Service busy or unreachable:** it retries after 2, 6 and 15 s. If it still fails, the leg shows "straight · retry ↻". Failed legs are fetched again automatically the next time the project opens.
+- **Export** waits for any roads still loading, so placeholder straight lines never end up in a video.
+- Recap style always flies. Switching a Recap trip to Journey is what triggers the road lookups.
+
 ## Deploy
 
 Getaway is a static site: every page, the 3D rendering and the MP4 export all run in the visitor's browser, so there's no build step and no server code.

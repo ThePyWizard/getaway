@@ -463,3 +463,6 @@ kbd { font: 600 11px var(--mono); background: #3a3e45; border-radius: 5px; paddi
   .dlg-stats b { font-size: 22px; }
   .menu { right: -6px; }
 }
+.hop .routing.warn { color: #ffb86b; animation: none; }
+.hop .routing.retry { color: #ffb86b; animation: none; background: rgba(255,184,107,.12); border-radius: 8px; padding: 3px 8px; font: 600 12px var(--mono); }
+.hop .routing.retry:hover { background: rgba(255,184,107,.24); }

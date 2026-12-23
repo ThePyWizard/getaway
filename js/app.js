@@ -255,7 +255,12 @@ function renderRoute() {
       const mode = J ? (MODES[s.mode] ? s.mode : defaultMode(km)) : 'plane';
       const shownKm = leg ? leg.km : km;
       const icon = mode === 'plane' ? '<svg viewBox="0 0 100 100"><use href="#i-plane"/></svg>' : `<span class="emo">${MODES[mode].emoji}</span>`;
-      const status = leg?.pending ? '<span class="routing">routing…</span>' : '';
+      const rt = s.route && s.route.key === routeKey(p, s, mode) ? s.route : null;
+      const status = leg?.pending ? '<span class="routing">finding road…</span>'
+        : J && MODES[mode].profile && rt?.failed
+          ? (rt.noRoad ? '<span class="routing warn" title="No road between these places">no road · straight</span>'
+            : `<button class="routing retry" data-stop="${i}" title="The road service didn't answer. Try again">straight · retry ↻</button>`)
+          : '';
       html.push(`<li class="hop" data-leg="${i - 1}" data-stop="${i}" style="--c:${color}" title="Play this leg"><button class="hop-plane ${J ? 'pick' : ''}" data-stop="${i}" title="${J ? 'Change transport: ' + MODES[mode].label : 'Flight'}">${icon}</button><span class="km">${fmtKm(shownKm)}<small> km</small></span>${status}${leg ? `<span class="dur">▶ ${leg.dur.toFixed(1)} s</span>` : ''}</li>`);
     }
     html.push(`<li class="stop" data-i="${i}" style="animation-delay:${Math.min(i * 22, 260)}ms">
@@ -276,6 +281,12 @@ function renderRoute() {
   list.innerHTML = html.join('');
 
   list.querySelectorAll('.hop-plane.pick').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); openModeMenu(b, +b.dataset.stop); }));
+  list.querySelectorAll('.routing.retry').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const st = state.trip.stops[+b.dataset.stop], key = st.route?.key;
+    if (key) { routeGaveUp.delete(key); routeTries.delete(key); routeRetryAt.delete(key); }
+    delete st.route; store.save(); rebuild(); ensureRoutes();
+  }));
   list.querySelectorAll('.hop').forEach((h) => h.addEventListener('click', () => {
     const l = state.tl.legs[+h.dataset.leg]; if (!l) return;
     seek(l.t0 - 0.15); setPlaying(true);
@@ -343,10 +354,11 @@ function openModeMenu(anchor, stopIdx) {
 
 // Fetch road / trail geometry for ground legs in the background (one request at a time,
 // gentle on the free routing service). Results are stored on the stop, so exports never wait.
-let routing = false;
+let routing = false, waitFor = null;
+const routeTries = new Map(), routeRetryAt = new Map(), routeGaveUp = new Set();
 async function ensureRoutes() {
   if (routing || state.settings.style !== 'journey') return;
-  routing = true;
+  routing = true; waitFor = null;
   try {
     for (;;) {
       const stops = state.trip.stops;
@@ -357,7 +369,11 @@ async function ensureRoutes() {
         const mode = MODES[b.mode] ? b.mode : defaultMode(km);
         if (!MODES[mode].profile || km < 0.5) continue;
         const key = routeKey(a, b, mode);
-        if (b.route && b.route.key === key) continue;
+        const r = b.route && b.route.key === key ? b.route : null;
+        // done: a real road, or a confirmed "no road". An old/transient failure is retried
+        // (once per session, plus whenever the user taps retry), so stuck projects heal themselves.
+        if (r && (!r.failed || r.noRoad || routeGaveUp.has(key))) continue;
+        if ((routeRetryAt.get(key) || 0) > Date.now()) { waitFor = Math.min(waitFor ?? Infinity, routeRetryAt.get(key)); continue; }
         job = { a, b, mode, key }; break;
       }
       if (!job) break;
@@ -365,15 +381,41 @@ async function ensureRoutes() {
       try {
         const r = await fetchRoute(job.a, job.b, job.mode);
         job.b.route = { key: job.key, coords: r.coords, km: +r.km.toFixed(2) };
+        routeTries.delete(job.key); routeRetryAt.delete(job.key);
       } catch (err) {
-        // no road (open sea etc.): fall back to a straight line and remember not to retry
-        job.b.route = { key: job.key, failed: true };
-        if (String(err.message).includes('NoRoute')) toast(`No road to ${job.b.name}: drawn as a straight line (try Ferry)`);
+        if (err.permanent) {
+          // no road (open sea etc.): straight line for good
+          job.b.route = { key: job.key, failed: true, noRoad: true };
+          toast(`No road to ${job.b.name}: drawn as a straight line (try Ferry)`);
+        } else {
+          // the free routing server is busy or unreachable: back off and try again
+          const n = (routeTries.get(job.key) || 0) + 1;
+          routeTries.set(job.key, n);
+          console.warn('routing', job.b.name, err.message, 'attempt', n);
+          if (n < 4) routeRetryAt.set(job.key, Date.now() + [0, 2000, 6000, 15000][n]);
+          else {
+            routeGaveUp.add(job.key);
+            job.b.route = { key: job.key, failed: true }; // straight for now; retried next time
+            toast(`Couldn't reach the road service for ${job.b.name}: drawn straight for now. Tap “retry” in the route list.`);
+          }
+        }
       }
       clearTimeout(rebuildTimer); rebuildTimer = setTimeout(rebuild, 700);
-      await new Promise((r) => setTimeout(r, 120));
+      await new Promise((r) => setTimeout(r, 250)); // be gentle with the shared server
     }
-  } finally { routing = false; updateRouteStatus(); }
+  } finally {
+    routing = false; updateRouteStatus();
+    // legs waiting out a back-off: come back for them
+    if (waitFor != null && waitFor !== Infinity) setTimeout(ensureRoutes, Math.max(200, waitFor - Date.now()));
+  }
+}
+// resolves once no ground leg is still waiting for its road (or after `maxMs`)
+async function waitForRoutes(maxMs = 60000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < maxMs && (routing || (state.tl?.stats.pending || 0) > 0)) {
+    if (!routing) ensureRoutes();
+    await new Promise((r) => setTimeout(r, 300));
+  }
 }
 function updateRouteStatus() {
   const n = state.tl?.stats.pending || 0;
@@ -1050,6 +1092,13 @@ async function runExport(opts = {}) {
   $('prog').hidden = false; $('done').hidden = true;
   $('startRender').textContent = 'Cancel';
   $('startRender').classList.replace('blue', 'dark');
+  if (state.settings.style === 'journey' && (routing || state.tl.stats.pending)) {
+    // don't bake straight placeholder lines into the video: wait for the roads first
+    $('startRender').textContent = 'Finding roads…';
+    await waitForRoutes();
+    clearTimeout(rebuildTimer); rebuild();
+    $('startRender').textContent = 'Cancel';
+  }
   scene.setResolutionScale(1);
   scene.setExportQuality(true);
   overlay.reset();

@@ -42,18 +42,29 @@ export function routeKey(a, b, mode) {
 }
 
 // Fetch a road / trail route from the public OSM routing service (CORS enabled).
+// Errors marked .permanent mean "there is no road" (keep the straight line for good);
+// anything else (timeout, rate limit, server or network trouble) is worth retrying.
+const noRoad = (msg) => Object.assign(new Error(msg), { permanent: true });
 export async function fetchRoute(a, b, mode, signal) {
   const profile = MODES[mode].profile;
   const url = `https://routing.openstreetmap.de/routed-${profile}/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson`;
-  const r = await fetch(url, { signal });
-  if (!r.ok) throw new Error('routing HTTP ' + r.status);
-  const j = await r.json();
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
+  signal?.addEventListener('abort', () => ctl.abort());
+  let r, j;
+  try {
+    r = await fetch(url, { signal: ctl.signal });
+    if (!r.ok) throw new Error('routing HTTP ' + r.status); // 429 / 5xx: transient
+    j = await r.json();
+  } catch (e) {
+    throw ctl.signal.aborted && !signal?.aborted ? new Error('routing timeout') : e;
+  } finally { clearTimeout(timer); }
+  if (j.code === 'NoRoute' || j.code === 'NoSegment') throw noRoad('NoRoute');
   if (j.code !== 'Ok' || !j.routes?.length) throw new Error(j.code || 'no route');
   const route = j.routes[0];
   let coords = route.geometry.coordinates;
   const straight = distanceKm(a.lon, a.lat, b.lon, b.lat);
   // the router snaps to the nearest road; reject wild detours (e.g. no road across the sea)
-  if (route.distance / 1000 > Math.max(straight * 4, straight + 60)) throw new Error('NoRoute');
+  if (route.distance / 1000 > Math.max(straight * 4, straight + 60)) throw noRoad('NoRoute');
   // join the snapped road to the actual points so the line starts/ends on the dots
   coords = [[a.lon, a.lat], ...coords, [b.lon, b.lat]];
   const tol = Math.max(8, Math.min(120, (route.distance / 1000) * 0.6));
