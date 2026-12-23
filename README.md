@@ -204,7 +204,7 @@ On touch screens, each stop's move up, move down and delete buttons are always v
 
 ## Vehicle outline
 
-Options → **Vehicle outline** draws a black edge around the 3D plane, car, bus and other vehicles (Cesium's model silhouette), so the white plane stays visible on light maps. Picking a map turns it on for light maps (Paper, Atlas, Vintage, Terrain, Ocean) and off for dark ones. You can switch it either way afterwards. The edge is about 2.6 px at 1080p and keeps the same proportion in previews and exports.
+Options → **Vehicle outline** draws a black edge around the 3D plane, car, bus and other vehicles (Cesium's model silhouette), so the white plane stays visible on light maps. Picking a map turns it on for light maps (Paper, Atlas, Vintage, Terrain, Ocean) and off for dark ones. You can switch it either way afterwards. The edge is about 1.6 px at 1080p and keeps the same proportion in previews and exports.
 
 ## Full-screen preview and UI size
 

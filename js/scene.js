@@ -351,7 +351,7 @@ export class GlobeScene {
     for (const m of Object.values(this.models || {})) this._outline(m);
   }
   _outline(m) {
-    const size = this.outlineOn ? Math.max(1, 2.6 * (this._outlineK || 1)) : 0;
+    const size = this.outlineOn ? Math.max(1, 1.6 * (this._outlineK || 1)) : 0;
     if (m.silhouetteSize === size) return;
     m.silhouetteColor = Cesium.Color.BLACK;
     m.silhouetteSize = size;
