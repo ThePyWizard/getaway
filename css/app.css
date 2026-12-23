@@ -612,20 +612,17 @@ body:has(.stage-wrap.fs) .toast { z-index: 600; left: 50%; bottom: 130px; }
   .place-menu { left: 12px !important; right: 12px; width: auto; top: auto !important; bottom: 12px; }
 }
 
-/* ---------- Recap / Journey switch on the preview ---------- */
+/* ---------- Journey mode switch, top of the Route tab ---------- */
 .topleft { display: flex; align-items: center; gap: 10px; }
-.style-switch { position: relative; display: flex; height: 56px; padding: 5px; border-radius: 999px; background: var(--slate); box-shadow: inset 0 0 0 1px rgba(255,255,255,.04); }
-.style-switch button { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 0 18px; border-radius: 999px; font-size: 16px; font-weight: 700; color: #9fb0c8; transition: color .2s; }
-.style-switch button:hover { color: #fff; }
-.style-switch button svg { width: 20px; height: 20px; }
-.style-switch button.on { color: #fff; }
-.style-switch .ss-knob { position: absolute; top: 5px; bottom: 5px; left: 5px; width: var(--kw, 0); transform: translateX(var(--kx, 0)); border-radius: 999px; background: var(--blue); box-shadow: 0 6px 18px rgba(21,87,255,.4), inset 0 1px 0 rgba(255,255,255,.18); transition: transform .32s cubic-bezier(.3,1.3,.5,1), width .32s cubic-bezier(.3,1.3,.5,1); }
-@media (max-width: 760px) {
-  .style-switch { height: 40px; padding: 3px; }
-  .style-switch button { padding: 0 11px; font-size: 13px; gap: 5px; }
-  .style-switch button svg { width: 16px; height: 16px; }
-  .style-switch .ss-knob { top: 3px; bottom: 3px; left: 3px; }
-}
+.mode-bar { position: sticky; top: -6px; z-index: 5; margin: -6px -24px 14px; padding: 10px 24px 12px; background: linear-gradient(var(--side) 82%, transparent); }
+.journey-sw { background: var(--chip); border-radius: 16px; padding: 11px 16px; gap: 12px; justify-content: flex-start; transition: background .2s, box-shadow .2s; }
+.journey-sw:hover { background: var(--chip-hi); }
+.journey-sw .jm-icon { font-size: 22px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: #2b3038; filter: grayscale(1) opacity(.7); transition: filter .2s, background .2s; }
+.journey-sw .jm-text { flex: 1; min-width: 0; }
+.journey-sw .jm-text b { display: block; font-size: 15.5px; }
+.journey-sw .jm-text small { display: block; font-size: 12px; font-weight: 500; color: var(--faint); margin-top: 1px; }
+.journey-sw:has(input:checked) { background: var(--navy); box-shadow: inset 0 0 0 1.5px rgba(21,87,255,.6); }
+.journey-sw:has(input:checked) .jm-icon { filter: none; background: rgba(21,87,255,.22); }
 /* title animation cards */
 .titles.hscroll { --cw: 132px; }
 .titles .lcard .lt { aspect-ratio: 1.1; background: #05070d; }

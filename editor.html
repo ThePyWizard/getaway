@@ -89,6 +89,13 @@
 
     <!-- ROUTE PANEL -->
     <section class="pane active" data-pane="route">
+      <div class="mode-bar">
+        <label class="sw journey-sw" title="Off: Recap, every hop is a colourful flight arc">
+          <span class="jm-icon">🚐</span>
+          <span class="jm-text"><b>Journey mode</b><small id="journeyNote">Every hop is a flight (Recap)</small></span>
+          <input type="checkbox" id="journeyMode" /><i></i>
+        </label>
+      </div>
       <div class="route-status" id="routeStatus" hidden></div>
       <ol class="route" id="route"></ol>
       <div class="route-empty" id="routeEmpty">
@@ -250,11 +257,6 @@
 
     <button class="icon-btn float expand" id="expandBtn" title="Show panel" hidden><svg><use href="#i-sidebar"/></svg></button>
     <div class="topleft">
-      <div class="style-switch" id="styleSwitch" role="radiogroup" aria-label="Animation style">
-        <span class="ss-knob"></span>
-        <button data-style="recap" role="radio" title="Recap: colourful flight arcs, every hop is a flight"><svg viewBox="0 0 24 24"><path d="M3.5 17.5C7 6 17 6 20.5 17.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="2.6 3.2"/><circle cx="3.5" cy="17.5" r="2" fill="currentColor"/><circle cx="20.5" cy="17.5" r="2" fill="currentColor"/></svg><span>Recap</span></button>
-        <button data-style="journey" role="radio" title="Journey: roads, ferries &amp; hikes with vehicles"><svg viewBox="0 0 24 24"><path d="M5 20.5c0-5 14-4 14-9S9 7.5 9 3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="5" cy="20.5" r="2" fill="currentColor"/><circle cx="9" cy="3.5" r="2" fill="currentColor"/></svg><span>Journey</span></button>
-      </div>
       <button class="pill dark map-pill" id="themePill" title="Change map style"><span class="pill-globe"><img id="themePillGlobe" alt="" /></span><span id="themePillName">Satellite</span><svg class="pill-caret"><use href="#i-chev"/></svg></button>
     </div>
 

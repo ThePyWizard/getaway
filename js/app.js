@@ -1525,32 +1525,25 @@ function bindOptions() {
   }
   $('watermark').value = s.watermark;
   $('watermark').addEventListener('input', (e) => { s.watermark = e.target.value; store.save(); if (ready()) { setPlaying(false); seek(state.tl.statsStart + 1); } else drawFrame(state.t, 0); });
-  document.querySelectorAll('[data-style]').forEach((b) => {
-    b.classList.toggle('on', b.dataset.style === s.style);
-    b.addEventListener('click', () => setStyle(b.dataset.style));
-  });
   document.querySelectorAll('#formats button').forEach((b) => {
     b.classList.toggle('on', b.dataset.format === s.format);
     b.addEventListener('click', () => setFormat(b.dataset.format));
   });
 }
-// the blue knob slides under whichever style is on
-function bindStyleSwitch() {
-  const sw = $('styleSwitch'), knob = sw.querySelector('.ss-knob');
-  const place = () => {
-    const on = sw.querySelector('button.on') || sw.querySelector('button');
-    if (!on.offsetWidth) return;
-    knob.style.setProperty('--kw', on.offsetWidth + 'px');
-    knob.style.setProperty('--kx', (on.offsetLeft - knob.offsetLeft) + 'px');
-    sw.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b === on));
-  };
-  new MutationObserver(place).observe(sw, { subtree: true, attributes: true, attributeFilter: ['class'] });
-  new ResizeObserver(place).observe(sw);
-  place();
+// Route tab: Journey mode on/off (off = Recap)
+function bindJourneyMode() {
+  const cb = $('journeyMode');
+  cb.addEventListener('change', () => setStyle(cb.checked ? 'journey' : 'recap'));
+  markStyle();
+}
+function markStyle() {
+  const j = state.settings.style === 'journey', cb = $('journeyMode');
+  if (cb) cb.checked = j;
+  const n = $('journeyNote'); if (n) n.textContent = j ? 'Roads, ferries & hikes between stops' : 'Every hop is a flight (Recap)';
 }
 function setStyle(st) {
   state.settings.style = st;
-  document.querySelectorAll('[data-style]').forEach((x) => x.classList.toggle('on', x.dataset.style === st));
+  markStyle();
   $('routeColorName').textContent = routeColorLabel(state.settings.routeColor);
   paintLineStyles(); paintLabels(); paintPulses(); repaintThemeDock(); paintPillGlobe(); paintThemeCards(); paintBackgrounds(); paintTitleCards();
   overlay.reset(); rebuild(); setPlaying(false); seek(ready() ? state.tl.legs[0]?.t1 ?? 1.6 : 1.6);
@@ -1635,14 +1628,14 @@ function loadJourneySample() {
   state.trip = journeySample();
   state.settings.style = 'journey'; state.settings.showTitle = false;
   $('showTitle').checked = false;
-  document.querySelectorAll('[data-style]').forEach((x) => x.classList.toggle('on', x.dataset.style === 'journey'));
+  markStyle();
   $('title').value = ''; $('tripName').value = 'Philippines & beyond';
   showPane('route'); rebuild(); seek(0); overlay.reset(); setPlaying(true);
   toast(`Journey sample loaded: ${state.trip.stops.length} stops. Roads load in the background`);
 }
 function loadSample() {
   state.settings.style = 'recap';
-  document.querySelectorAll('[data-style]').forEach((x) => x.classList.toggle('on', x.dataset.style === 'recap'));
+  markStyle();
   state.trip = structuredClone(SAMPLE_TRIP);
   $('title').value = state.trip.title; $('tripName').value = state.trip.title;
   showPane('route'); rebuild(); seek(0); overlay.reset(); setPlaying(true);
@@ -1775,7 +1768,7 @@ async function boot() {
   applyFormat();
   bindOptions(); bindLook(); bindChrome(); bindScrub(); setupSearch();
   bindStrips();
-  bindStyleSwitch();
+  bindJourneyMode();
   await document.fonts.load('700 40px Inter');
   rebuild();
   if (ready()) seek(1.6);
