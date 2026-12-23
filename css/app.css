@@ -566,3 +566,27 @@ body:has(.stage-wrap.fs) .toast { z-index: 600; left: 50%; bottom: 130px; }
 @keyframes liveDot { 50% { box-shadow: 0 0 0 6px rgba(74,222,128,0), 0 0 14px #4ade80; } }
 .pulses .pcard b { font-size: 13.5px; letter-spacing: .01em; }
 .pulses .pcard small { display: block; padding: 0 10px; margin-top: 2px; color: var(--faint); font-size: 11.5px; line-height: 1.3; }
+
+/* ---------- sideways card strips (one row per style section) ---------- */
+.hs-wrap { position: relative; margin: -3px -7px 0; }
+.hscroll { display: flex !important; gap: 9px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scroll-padding: 0 7px; padding: 7px 7px 8px; scrollbar-width: none; overscroll-behavior-x: contain; }
+.hscroll::-webkit-scrollbar { display: none; }
+.hscroll > * { flex: 0 0 var(--cw, 116px); scroll-snap-align: start; min-width: 0; }
+.bgs.hscroll { --cw: 84px; }
+.lstyles.hscroll { --cw: 128px; }
+.lbstyles.hscroll { --cw: 92px; }
+.motions.hscroll { --cw: 118px; }
+/* fade the edge where more cards wait, so it reads as "keeps going" */
+.hs-wrap.more-right .hscroll { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 46px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 46px), transparent); }
+.hs-wrap.more-left .hscroll { -webkit-mask-image: linear-gradient(90deg, transparent, #000 46px); mask-image: linear-gradient(90deg, transparent, #000 46px); }
+.hs-wrap.more-left.more-right .hscroll { -webkit-mask-image: linear-gradient(90deg, transparent, #000 46px, #000 calc(100% - 46px), transparent); mask-image: linear-gradient(90deg, transparent, #000 46px, #000 calc(100% - 46px), transparent); }
+.hs-arrow { position: absolute; top: 50%; z-index: 3; width: 32px; height: 32px; margin-top: -20px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(30,33,38,.92); border: 1px solid #4a4f57; box-shadow: 0 6px 16px rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s, background .15s; }
+.hs-arrow svg { width: 15px; height: 15px; }
+.hs-arrow.prev { left: 0; transform: translateX(-4px); }
+.hs-arrow.next { right: 0; transform: translateX(4px); }
+.hs-arrow.next svg { transform: rotate(180deg); }
+.hs-arrow:hover { background: #3a3f47; }
+.hs-wrap.more-left .hs-arrow.prev, .hs-wrap.more-right .hs-arrow.next { opacity: .9; pointer-events: auto; transform: none; }
+.hs-wrap:hover .hs-arrow { opacity: 1; }
+.hs-wrap:not(.more-left) .hs-arrow.prev, .hs-wrap:not(.more-right) .hs-arrow.next { opacity: 0 !important; pointer-events: none; }
+@media (hover: none) { .hs-arrow { display: none; } } /* touch: just swipe */

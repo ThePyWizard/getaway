@@ -102,12 +102,8 @@
     <!-- LOOK PANEL -->
     <section class="pane" data-pane="look">
       <div class="opt">
-        <label class="opt-lbl">Map style <small id="themeName"></small></label>
-        <div class="themes" id="themes"></div>
-      </div>
-      <div class="opt">
         <label class="opt-lbl">Background <small id="bgName"></small></label>
-        <div class="bgs" id="bgs"></div>
+        <div class="bgs hscroll" id="bgs"></div>
       </div>
       <div class="opt">
         <label class="opt-lbl">Route colour <small id="routeColorName"></small></label>
@@ -115,11 +111,11 @@
       </div>
       <div class="opt">
         <label class="opt-lbl">Line style <small id="lineStyleName"></small></label>
-        <div class="lstyles" id="lineStyles"></div>
+        <div class="lstyles hscroll" id="lineStyles"></div>
       </div>
       <div class="opt">
         <label class="opt-lbl">Landing pulse <small id="pulseName"></small></label>
-        <div class="motions pulses" id="pulses"></div>
+        <div class="motions pulses hscroll" id="pulses"></div>
       </div>
       <div class="opt">
         <label class="opt-lbl">Line thickness <output id="lineWidthVal"></output></label>
@@ -128,7 +124,7 @@
       </div>
       <div class="opt">
         <label class="opt-lbl">City labels <small id="labelSummary"></small></label>
-        <div class="lbstyles" id="labelStyles"></div>
+        <div class="lbstyles hscroll" id="labelStyles"></div>
         <div class="hl-more">
           <div class="hl-row">
             <span class="hl-lbl">Font</span>
@@ -192,11 +188,11 @@
       </div>
       <div class="opt">
         <label class="opt-lbl">Intro <small id="introName"></small></label>
-        <div class="motions" id="intros"></div>
+        <div class="motions hscroll" id="intros"></div>
       </div>
       <div class="opt">
         <label class="opt-lbl">Outro <small id="outroName"></small></label>
-        <div class="motions" id="outros"></div>
+        <div class="motions hscroll" id="outros"></div>
       </div>
       <div class="opt">
         <label class="opt-lbl">Format</label>
@@ -265,7 +261,7 @@
           <div class="td-foot">
             <button class="td-close" id="tdClose" title="Done (Esc)">Done</button>
             <span class="td-hint">Scroll sideways to try each map</span>
-            <button class="td-more" id="tdMore" title="All map styles and options"><svg><use href="#i-grid"/></svg>All options</button>
+            <button class="td-more" id="tdMore" title="Background, labels, route line and more"><svg><use href="#i-grid"/></svg>More looks</button>
           </div>
         </div>
       </div>

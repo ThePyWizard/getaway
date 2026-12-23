@@ -217,13 +217,20 @@ Matched to how the reference films Johor Bahru → Singapore (18 km), in Recap s
 
 Options → **Vehicle outline** draws a black edge around the 3D plane, car, bus and other vehicles (Cesium's model silhouette), so the white plane stays visible on light maps. Picking a map turns it on for light maps (Paper, Atlas, Vintage, Terrain, Ocean) and off for dark ones. You can switch it either way afterwards. The edge is about 1.6 px at 1080p and keeps the same proportion in previews and exports.
 
+## Sideways style strips
+
+In the Look and Options tabs, each style section is a single row that scrolls sideways: Background, Line style, Landing pulse, City labels, Intro and Outro. The panel stays short however many styles are added.
+- **Scrolling:** swipe or trackpad, or the ‹ › arrow buttons that appear while there's more to see. The edge fades where more cards wait.
+- **The selected card** is scrolled into view automatically.
+- **To add a style**, add it to its list in `themes.js` / `backgrounds.js` / `timeline.js`, and the strip grows.
+
 ## Map style picker
 
 - **The button:** top left of the preview. It shows a small globe of the current map and the map's name; on phones, just the globe.
 - **The carousel:** clicking the button opens a band of round globes across the middle of the preview. The preview keeps its size and playback pauses.
 - **Choosing:** drag with the mouse, swipe, scroll (the mouse wheel moves one map per notch) or use the ← → keys. Whichever globe snaps into the blue centre ring becomes the map, and the preview behind the band switches as each globe arrives. Clicking a globe brings it to the centre.
-- **Closing:** **Done**, Esc, or a click on the preview outside the band. **All options** opens the Look panel.
-- **The globes:** drawn in the browser by `js/globethumb.js` from each theme's own whole-world imagery (zoom-1 tiles), with its colour grade and tint. The same globes appear on the map button, the Look panel's Map style cards, and every Background card, which shows the *current* map's globe on that backdrop. The City labels and Route line cards sit on a close-up of the current map (`mapSwatch()`), with its colour grade and tint, so they change with every map style.
+- **Closing:** **Done**, Esc, or a click on the preview outside the band. **More looks** opens the Look panel (background, route colour, line style, landing pulse, labels, highlight). Map styles are chosen only here; the Look panel no longer repeats them.
+- **The globes:** drawn in the browser by `js/globethumb.js` from each theme's own whole-world imagery (zoom-1 tiles), with its colour grade and tint. The same globes appear on the map button and on every Background card, which shows the *current* map's globe on that backdrop. The City labels and Route line cards sit on a close-up of the current map (`mapSwatch()`), with its colour grade and tint, so they change with every map style.
 
 ## Full-screen preview and UI size
 

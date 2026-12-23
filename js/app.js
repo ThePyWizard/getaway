@@ -710,9 +710,44 @@ function bindThemeDock() {
 }
 
 
+// ================= SIDEWAYS CARD STRIPS (Look / Options sections) =================
+// Each style section is one row that scrolls sideways, so the panel stays short however many styles
+// exist. Arrow buttons appear while there's more to see; the chosen card is brought into view.
+function bindStrips() {
+  document.querySelectorAll('.hscroll').forEach((strip) => {
+    if (strip.parentElement.classList.contains('hs-wrap')) return;
+    const wrap = document.createElement('div'); wrap.className = 'hs-wrap';
+    strip.before(wrap); wrap.append(strip);
+    const mk = (dir) => {
+      const b = document.createElement('button');
+      b.className = `hs-arrow ${dir}`; b.type = 'button'; b.title = dir === 'prev' ? 'Previous' : 'More';
+      b.innerHTML = '<svg><use href="#i-chev"/></svg>';
+      b.addEventListener('click', (e) => { e.stopPropagation(); strip.scrollBy({ left: (dir === 'prev' ? -1 : 1) * strip.clientWidth * 0.8, behavior: 'smooth' }); });
+      wrap.append(b);
+    };
+    mk('prev'); mk('next');
+    const edges = () => {
+      const max = strip.scrollWidth - strip.clientWidth;
+      wrap.classList.toggle('more-left', strip.scrollLeft > 4);
+      wrap.classList.toggle('more-right', strip.scrollLeft < max - 4);
+    };
+    strip.addEventListener('scroll', edges, { passive: true });
+    new ResizeObserver(edges).observe(strip);
+    // keep the selected card visible (on load, and when a change elsewhere selects another)
+    const reveal = () => {
+      const on = strip.querySelector('.on'); if (!on) return;
+      const l = on.offsetLeft - strip.offsetLeft, r = l + on.offsetWidth;
+      if (l < strip.scrollLeft || r > strip.scrollLeft + strip.clientWidth) strip.scrollTo({ left: Math.max(0, l - 24), behavior: 'smooth' });
+    };
+    new MutationObserver(() => requestAnimationFrame(reveal)).observe(strip, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    new ResizeObserver(() => { if (strip.clientWidth) reveal(); }).observe(strip);
+    edges();
+  });
+}
+
 function bindLook() {
   const s = state.settings;
-  const grid = $('themes');
+  const grid = $('themes') || document.createElement('div'); // map styles now live in the preview's map picker
   grid.innerHTML = MAP_THEMES.map((th) => {
     const bg = forStyle(th.bg, s.style) || '#060a13';
     return `<button class="theme" data-theme="${th.id}" title="${esc(th.blurb)}"><div class="tt globe" style="--bg:${bg}"><img alt="" /></div><b>${esc(th.name)}</b><small>${esc(th.blurb)}</small></button>`;
@@ -728,7 +763,7 @@ function bindLook() {
     grid.querySelectorAll('.theme').forEach((b) => b.classList.toggle('on', b.dataset.theme === s.mapTheme));
     $('tdList').querySelectorAll('.td').forEach((b) => b.classList.toggle('on', b.dataset.theme === s.mapTheme));
     if (!$('themeDock').hidden) centreThemeDock();
-    $('themeName').textContent = themeOf(s.mapTheme).name;
+    if ($('themeName')) $('themeName').textContent = themeOf(s.mapTheme).name;
     paintPillGlobe();
   };
   chooseTheme = (id) => {
@@ -1509,6 +1544,7 @@ async function boot() {
   scene.setResolutionScale(PREVIEW_RES());
   applyFormat();
   bindOptions(); bindLook(); bindChrome(); bindScrub(); setupSearch();
+  bindStrips();
   await document.fonts.load('700 40px Inter');
   rebuild();
   if (ready()) seek(1.6);
