@@ -81,7 +81,6 @@ The **Look** panel (palette icon in the left rail, or the map pill above the pre
 - **Landing pulse:** what happens on the map when a flight or drive arrives. All are drawn in the route's colour, and ground waves lie flat on the map, tilting with the camera.
   - *Shockwave:* a flash, two ground waves and sparks.
   - *Ripple:* soft rings, like a drop in water.
-  - *Radar:* a sweeping scan with lock-on brackets.
   - *Beacon:* a beam of light shoots skyward.
   - *Firework:* rays and confetti.
   - *Minimal:* just the ring.

@@ -55,7 +55,7 @@ function dims() { const [w, h] = state.settings.format.split('x').map(Number); r
 function fovy() { const { W, H } = dims(); return H >= W ? FOVY_DEG : 34; }
 function overlayOpts() {
   const s = state.settings;
-  return { showTitle: s.showTitle, showDistance: s.showDistance, showCountry: s.showCountry, showStats: s.showStats, attribution: s.attribution, watermark: (s.watermark || '').trim(), credit: themeOf(s.mapTheme).credit, ink: themeOf(s.mapTheme).ink, labels: labelOpts(), accent: accentColor(), overlayStars: OVERLAY_STARS.has(s.background || 'auto'), pulse: s.pulse || 'shockwave' };
+  return { showTitle: s.showTitle, showDistance: s.showDistance, showCountry: s.showCountry, showStats: s.showStats, attribution: s.attribution, watermark: (s.watermark || '').trim(), credit: themeOf(s.mapTheme).credit, ink: themeOf(s.mapTheme).ink, labels: labelOpts(), accent: accentColor(), overlayStars: OVERLAY_STARS.has(s.background || 'auto'), pulse: LANDING_PULSES.some((p) => p.id === s.pulse) ? s.pulse : 'shockwave' };
 }
 function toast(msg) {
   const el = $('toast'); el.textContent = msg; el.hidden = false;
@@ -645,7 +645,7 @@ function bindPulses() {
     });
   });
   paintPulses = () => {
-    const cur = s.pulse || 'shockwave';
+    const cur = LANDING_PULSES.some((p) => p.id === s.pulse) ? s.pulse : 'shockwave';
     cards.forEach((b) => { b.classList.toggle('on', b.dataset.pulse === cur); drawPulseCard(b.querySelector('canvas'), b.dataset.pulse, still(b.dataset.pulse)); });
     $('pulseName').textContent = (LANDING_PULSES.find((p) => p.id === cur) || LANDING_PULSES[0]).name;
   };

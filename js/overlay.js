@@ -76,40 +76,6 @@ export function drawLanding(ctx, kind, o) {
     }
   }
 
-  if (kind === 'radar') { // sweep beam turns once and a lock-on ring snaps closed
-    const u = dt / 1.35;
-    if (u > 0 && u < 1) {
-      const fade = 1 - smooth((u - 0.7) / 0.3), R = 92 * k * S;
-      A(fade);
-      for (const rr of [0.45, 0.75, 1]) { // range rings
-        groundPath(ctx, B, x, y, R * rr * easeOutCubic(clamp01(u / 0.25)));
-        ctx.setLineDash([4 * k, 6 * k]); ctx.lineWidth = 1.4 * k; ctx.strokeStyle = hexA(col, 0.6); ctx.stroke(); ctx.setLineDash([]);
-      }
-      const head = -Math.PI / 2 + u * Math.PI * 2.2; // sweep with a fading tail
-      ctx.save();
-      if (B) ctx.transform(B[0], B[1], B[2], B[3], x, y); else ctx.translate(x, y);
-      for (let j = 0; j < 22; j++) {
-        const a0 = head - (j + 1) * 0.06, a1 = head - j * 0.06;
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R * easeOutCubic(clamp01(u / 0.25)), a0, a1); ctx.closePath();
-        ctx.fillStyle = hexA(col, 0.42 * Math.pow(1 - j / 22, 2)); ctx.fill();
-      }
-      ctx.restore();
-      const [hx, hy] = onGround(B, Math.cos(head) * R, Math.sin(head) * R);
-      ctx.strokeStyle = `rgba(255,255,255,${0.9 * fade})`; ctx.lineWidth = 2 * k;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + hx * easeOutCubic(clamp01(u / 0.25)), y + hy * easeOutCubic(clamp01(u / 0.25))); ctx.stroke();
-      A(1);
-    }
-    // lock-on brackets closing in on the point
-    const v = (dt - 0.15) / 0.55;
-    if (v > 0 && dt < 1.5) {
-      const e = easeOutCubic(clamp01(v)), a = 1 - smooth((dt - 1.1) / 0.4), r = (48 - 22 * e) * k * S, L = 10 * k;
-      ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 2.6 * k; ctx.lineCap = 'round';
-      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        ctx.beginPath(); ctx.moveTo(x + sx * r, y + sy * (r - L)); ctx.lineTo(x + sx * r, y + sy * r); ctx.lineTo(x + sx * (r - L), y + sy * r); ctx.stroke();
-      }
-    }
-  }
-
   if (kind === 'beacon') { // a column of light rises from the city, with a glowing footprint
     const up = clamp01(dt / 0.32), a = (1 - smooth((dt - 0.75) / 0.6)) * smooth((dt + 0.05) / 0.12);
     if (a > 0.003) {
