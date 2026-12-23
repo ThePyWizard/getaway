@@ -9,9 +9,46 @@ import { themeOf, forStyle, LINE_STYLE_IDS } from './themes.js';
 
 
 // Route line. lstyle: 0 line, 1 neon, 2 progress (light/colour bands), 3 contrail, 4 dashed.
+// Cesium's stock polyline shaders don't hand the fragment's eye-space position to the material
+// (materialInput.positionToEyeEC stays zero), so the route arcs use copies patched to pass it through.
+let _arcShaders = null;
+function arcShaders() {
+  if (_arcShaders) return _arcShaders;
+  const patch = (src, pairs) => pairs.reduce((acc, [a, b]) => { if (!acc.includes(a)) throw new Error('Cesium shader changed: ' + a); return acc.replace(a, b); }, src);
+  _arcShaders = {
+    // the stock appearance prepends PolylineCommon (getPolylineWindowCoordinates) itself only for its default shader
+    vertexShaderSource: Cesium._shadersPolylineCommon + '\n' + patch(Cesium._shadersPolylineMaterialAppearanceVS, [
+      ['out float v_polylineAngle;', 'out float v_polylineAngle;\nout vec3 v_positionEC;'],
+      ['vec4 p = czm_computePosition();', 'vec4 p = czm_computePosition();\n    v_positionEC = (czm_modelViewRelativeToEye * p).xyz;'],
+    ]),
+    fragmentShaderSource: patch(Cesium._shadersPolylineFS, [
+      ['in vec2 v_st;', 'in vec2 v_st;\nin vec3 v_positionEC;'],
+      ['materialInput.str = vec3(st, 0.0);', 'materialInput.str = vec3(st, 0.0);\n    materialInput.positionToEyeEC = -v_positionEC;'],
+    ]),
+  };
+  return _arcShaders;
+}
+
 const TRAIL_SRC = `
+// Cesium clears depth after drawing the globe (depthTestAgainstTerrain is off so low road paths don't
+// z-fight), so the trail hides itself wherever the Earth stands between the camera and the fragment:
+// ray from the eye to the fragment, tested against the WGS84 ellipsoid scaled to a unit sphere.
+bool behindEarth(vec3 positionToEyeEC) {
+  vec3 P = (czm_inverseView * vec4(-positionToEyeEC, 1.0)).xyz * czm_ellipsoidInverseRadii;
+  vec3 C = czm_viewerPositionWC * czm_ellipsoidInverseRadii;
+  vec3 d = P - C;
+  float L = length(d);
+  if (L < 1e-9) return false; // no position available (e.g. ground shadow volumes)
+  d /= L;
+  float b = dot(C, d);
+  float disc = b * b - (dot(C, C) - 1.0);
+  if (disc <= 0.0) return false;
+  float t1 = -b - sqrt(disc);
+  return t1 > 0.0 && t1 < L - 4e-6; // ~25 m of slack so paths hugging the ground never flicker
+}
 czm_material czm_getMaterial(czm_materialInput materialInput) {
   czm_material m = czm_getDefaultMaterial(materialInput);
+  if (behindEarth(materialInput.positionToEyeEC)) discard;
   vec2 st = materialInput.st;
   float vis = 1.0 - smoothstep(progress - 0.0015, progress, st.s);
   if (progress >= 0.9999) vis = 1.0;
@@ -441,7 +478,7 @@ export class GlobeScene {
             vertexFormat: Cesium.PolylineMaterialAppearance.VERTEX_FORMAT,
           }),
         }),
-        appearance: new Cesium.PolylineMaterialAppearance({ material: mat, translucent: true }),
+        appearance: new Cesium.PolylineMaterialAppearance({ material: mat, translucent: true, ...arcShaders() }),
         asynchronous: false,
       }));
       // ground shadow (even geodesic spacing so st.s == geodesic fraction)
