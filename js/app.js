@@ -601,15 +601,20 @@ function routeColorLabel(rc) {
   return rc.toUpperCase();
 }
 // ================= MAP THEME CAROUSEL =================
-// Opened from the map pill, it takes the chapter strip's place under the scrubber (the preview keeps
-// its size). Scroll / swipe sideways: whichever globe snaps into the centre ring becomes the map.
+// Opened from the map pill (top left), it floats as a band across the middle of the preview, which
+// keeps its size. Scroll / swipe / drag sideways: whichever globe snaps into the centre ring becomes
+// the map, and the preview behind it switches as you go.
 let chooseTheme = () => {};
 let repaintThemeDock = () => {};
+function paintPillGlobe() {
+  const img = $('themePillGlobe'), th = themeOf(state.settings.mapTheme);
+  globeThumb(th, { style: state.settings.style }).then((url) => { if (themeOf(state.settings.mapTheme) === th) { img.src = url; img.classList.add('ok'); } }).catch(() => {});
+}
 let centreThemeDock = () => {};
 function toggleThemeDock(open = $('themeDock').hidden) {
   $('themeDock').hidden = !open;
-  document.querySelector('.player').classList.toggle('maps', open);
   $('themePill').classList.toggle('open', open);
+  if (open) setPlaying(false);
   if (open) centreThemeDock(true);
 }
 function bindThemeDock() {
@@ -642,7 +647,8 @@ function bindThemeDock() {
     const b = items.find((x) => x.dataset.theme === s.mapTheme) || items[0];
     requestAnimationFrame(() => { scrollTo(b, instant); magnify(); });
   };
-  // the map changes once the carousel settles, not on every pixel of scroll (new tiles cost)
+  // the preview switches as each globe reaches the ring (a short pause so a fast flick doesn't load
+  // every map on the way)
   let settleTimer = null, raf = 0;
   const settle = () => {
     const b = nearest();
@@ -650,7 +656,7 @@ function bindThemeDock() {
   };
   list.addEventListener('scroll', () => {
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; magnify(); });
-    clearTimeout(settleTimer); settleTimer = setTimeout(settle, 160);
+    clearTimeout(settleTimer); settleTimer = setTimeout(settle, 110);
   }, { passive: true });
   // a mouse wheel scrolls it sideways, one map per notch
   let wheelLock = 0;
@@ -662,7 +668,32 @@ function bindThemeDock() {
     const i = items.indexOf(nearest()) + Math.sign(e.deltaY);
     if (items[i]) scrollTo(items[i]);
   }, { passive: false });
-  list.addEventListener('click', (e) => { const b = e.target.closest('.td'); if (b) scrollTo(b); });
+  // drag with the mouse like a phone swipe
+  let drag = null;
+  list.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    drag = { x: e.clientX, left: list.scrollLeft, moved: false };
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (Math.abs(dx) > 4) { drag.moved = true; list.classList.add('drag'); }
+    if (drag.moved) list.scrollLeft = drag.left - dx / uiScale();
+  });
+  window.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const moved = drag.moved; drag = null;
+    if (moved) { list.classList.remove('drag'); scrollTo(nearest()); list.dataset.justDragged = '1'; setTimeout(() => delete list.dataset.justDragged, 0); }
+  });
+  list.addEventListener('click', (e) => {
+    if (list.dataset.justDragged) return;
+    const b = e.target.closest('.td'); if (b) scrollTo(b);
+  });
+  // a click on the preview around the band closes it; nothing inside reaches the stage
+  const dock = $('themeDock');
+  dock.addEventListener('click', (e) => { e.stopPropagation(); if (!e.target.closest('.td-band')) toggleThemeDock(false); });
+  dock.addEventListener('dblclick', (e) => e.stopPropagation());
+
   $('tdMore').addEventListener('click', () => { toggleThemeDock(false); showPane('look'); });
   $('tdClose').addEventListener('click', () => toggleThemeDock(false));
   document.addEventListener('keydown', (e) => {
@@ -693,6 +724,7 @@ function bindLook() {
     $('tdList').querySelectorAll('.td').forEach((b) => b.classList.toggle('on', b.dataset.theme === s.mapTheme));
     if (!$('themeDock').hidden) centreThemeDock();
     $('themeName').textContent = themeOf(s.mapTheme).name;
+    paintPillGlobe();
   };
   chooseTheme = (id) => {
     if (!MAP_THEMES.some((t) => t.id === id)) return;
@@ -1111,7 +1143,7 @@ function setStyle(st) {
   state.settings.style = st;
   document.querySelectorAll('#styles button').forEach((x) => x.classList.toggle('on', x.dataset.style === st));
   $('routeColorName').textContent = routeColorLabel(state.settings.routeColor);
-  paintLineStyles(); paintLabels(); paintPulses(); repaintThemeDock();
+  paintLineStyles(); paintLabels(); paintPulses(); repaintThemeDock(); paintPillGlobe();
   overlay.reset(); rebuild(); setPlaying(false); seek(ready() ? state.tl.legs[0]?.t1 ?? 1.6 : 1.6);
   toast(st === 'journey' ? 'Journey style: roads, ferries & vehicles' : 'Recap style: colourful flight arcs');
 }

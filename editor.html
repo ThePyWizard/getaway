@@ -246,14 +246,29 @@
   <!-- ============ STAGE ============ -->
   <main class="stage-wrap" id="stageWrap">
     <div class="topright">
-      <button class="pill dark" id="themePill" title="Map style"><svg><use href="#i-map"/></svg><span id="themePillName">Satellite</span></button>
       <button class="pill dark" id="formatPill" title="Change format"><svg><use href="#i-phone"/></svg><span id="formatName">Story</span></button>
       <button class="pill blue" id="renderBtn">Render <svg><use href="#i-arrow"/></svg></button>
     </div>
 
     <button class="icon-btn float expand" id="expandBtn" title="Show panel" hidden><svg><use href="#i-sidebar"/></svg></button>
+    <div class="topleft">
+      <button class="pill dark map-pill" id="themePill" title="Change map style"><span class="pill-globe"><img id="themePillGlobe" alt="" /></span><span id="themePillName">Satellite</span><svg class="pill-caret"><use href="#i-chev"/></svg></button>
+    </div>
 
     <div class="stage" id="stage">
+      <div class="theme-dock" id="themeDock" hidden>
+        <div class="td-band">
+          <div class="td-wheel">
+            <div class="td-list" id="tdList"></div>
+            <div class="td-lens" aria-hidden="true"></div>
+          </div>
+          <div class="td-foot">
+            <button class="td-close" id="tdClose" title="Done (Esc)">Done</button>
+            <span class="td-hint">Scroll sideways to try each map</span>
+            <button class="td-more" id="tdMore" title="All map styles and options"><svg><use href="#i-grid"/></svg>All options</button>
+          </div>
+        </div>
+      </div>
       <div id="frame">
         <canvas id="bgcanvas"></canvas>
         <div id="cesium"></div>
@@ -277,14 +292,6 @@
       </div>
       <button class="fs-btn" id="fsBtn" title="Full screen (F)" aria-label="Full screen"><svg class="ifs"><use href="#i-fs"/></svg><svg class="ifsx"><use href="#i-fsx"/></svg></button>
       <div class="scrub" id="scrub"><div class="scrub-fill" id="scrubFill"></div><div class="scrub-dots" id="scrubDots"></div><div class="scrub-knob" id="scrubKnob"></div></div>
-      <div class="theme-dock" id="themeDock" hidden>
-        <button class="td-close round-btn" id="tdClose" title="Done"><svg><use href="#i-chev"/></svg></button>
-        <div class="td-wheel">
-          <div class="td-list" id="tdList"></div>
-          <div class="td-lens" aria-hidden="true"></div>
-        </div>
-        <button class="td-more" id="tdMore" title="All map styles and options"><svg><use href="#i-grid"/></svg></button>
-      </div>
       <div class="chapters">
         <button class="round-btn" id="prevCh" title="Previous"><svg><use href="#i-chev"/></svg></button>
         <div class="ch-center">
