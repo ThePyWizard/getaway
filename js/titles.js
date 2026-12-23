@@ -35,19 +35,21 @@ function fit(ctx, text, font, size, maxW) {
   return size;
 }
 
-// o: { W, H, k, title, stats, accent, tin, tout }
+// o: { W, H, k, title, stats, accent, tin, tout, y? }
 export function drawTitleAnim(ctx, id, t, o) {
   const { tin, tout } = o;
   if (tin < 0 || t < tin || t > tout + 0.9) return;
   ctx.save();
-  try { (DRAW[id] || DRAW.swipe)(ctx, t, o); } finally { ctx.restore(); }
+  // Y: the title's vertical anchor (the video passes one that keeps clear of the first city)
+  const oo = { ...o, Y: o.y ?? o.H * 0.47 };
+  try { (DRAW[id] || DRAW.swipe)(ctx, t, oo); } finally { ctx.restore(); }
 }
 
 const DRAW = {
   // rushes in from the right with motion blur, leaves to the left
-  swipe(ctx, t, { W, H, k, title, tin, tout }) {
+  swipe(ctx, t, { W, H, Y, k, title, tin, tout }) {
     const p = easeOutCubic((t - tin) / 0.52), q = easeInCubic((t - tout) / 0.42);
-    const x = W / 2 + (1 - p) * W * 0.78 - q * W * 0.85, y = H * 0.477;
+    const x = W / 2 + (1 - p) * W * 0.78 - q * W * 0.85, y = Y;
     const blur = (1 - p) * 16 * k + q * 18 * k;
     const alpha = smooth(p * 1.8) * (1 - smooth((q - 0.3) / 0.7));
     if (alpha <= 0.003) return;
@@ -63,13 +65,13 @@ const DRAW = {
   },
 
   // letters rise in one after another, then the whole line drifts up and fades
-  rise(ctx, t, { W, H, k, title, accent, tin, tout }) {
+  rise(ctx, t, { W, H, Y, k, title, accent, tin, tout }) {
     const out = smooth((t - tout) / 0.5);
     if (out >= 1) return;
     const size = fit(ctx, title, (s) => `800 ${s}px ${FONT}`, 54 * k, W * 0.86);
     ctx.textBaseline = 'middle';
     const chars = [...title], total = ctx.measureText(title).width;
-    const y = H * 0.46 - out * 30 * k;
+    const y = Y - out * 30 * k;
     shadow(ctx, k, 0.5);
     let acc = '';
     for (let i = 0; i < chars.length; i++) {
@@ -88,11 +90,11 @@ const DRAW = {
   },
 
   // the title slides up out of an accent line, the trip facts follow; exits back down into it
-  reveal(ctx, t, { W, H, k, title, stats, accent, tin, tout }) {
+  reveal(ctx, t, { W, H, Y, k, title, stats, accent, tin, tout }) {
     const line = easeOutCubic((t - tin) / 0.45);
     const p = easeOutCubic((t - tin - 0.18) / 0.55), q = easeInCubic((t - tout) / 0.45);
     const lineOut = easeInCubic((t - tout - 0.3) / 0.4);
-    const y = H * 0.47;
+    const y = Y;
     const size = fit(ctx, title, (s) => `800 ${s}px ${FONT}`, 56 * k, W * 0.84);
     const tw = Math.max(ctx.measureText(title).width, 160 * k);
     // the line
@@ -121,13 +123,13 @@ const DRAW = {
   },
 
   // airport departures board: each letter flips through the alphabet and settles
-  flap(ctx, t, { W, H, k, title, accent, tin, tout }) {
+  flap(ctx, t, { W, H, Y, k, title, accent, tin, tout }) {
     const q = smooth((t - tout) / 0.45);
     if (q >= 1) return;
     const text = title.toLocaleUpperCase(), chars = [...text];
     const n = chars.length;
     const cell = Math.min(46 * k, (W * 0.9) / Math.max(1, n) / 1.08), gap = cell * 0.08;
-    const ch = cell * 1.42, x0 = W / 2 - (n * (cell + gap) - gap) / 2, y = H * 0.47 - ch / 2;
+    const ch = cell * 1.42, x0 = W / 2 - (n * (cell + gap) - gap) / 2, y = Y - ch / 2;
     const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     ctx.globalAlpha = 1 - q;
     ctx.font = `700 ${cell * 0.82}px ${MONO}`;
@@ -162,13 +164,13 @@ const DRAW = {
   },
 
   // a passport stamp thuds down, slightly rotated, with a ring of ink
-  stamp(ctx, t, { W, H, k, title, stats, accent, tin, tout }) {
+  stamp(ctx, t, { W, H, Y, k, title, stats, accent, tin, tout }) {
     const u = clamp01((t - tin) / 0.32);
     const s = u < 1 ? 2.4 - 1.4 * easeInCubic(u) : 1 + 0.06 * Math.sin(clamp01((t - tin - 0.32) / 0.25) * Math.PI) * (1 - clamp01((t - tin - 0.32) / 0.25));
     const a = smooth(u * 2) * (1 - smooth((t - tout) / 0.5));
     if (a <= 0.003) return;
     ctx.globalAlpha = a;
-    ctx.translate(W / 2, H * 0.47);
+    ctx.translate(W / 2, Y);
     ctx.rotate(-0.07);
     ctx.scale(s, s);
     const size = fit(ctx, title.toLocaleUpperCase(), (z) => `900 ${z}px ${FONT}`, 44 * k, W * 0.66);
@@ -197,10 +199,10 @@ const DRAW = {
   },
 
   // a little plane flies across on a dashed path; the title is revealed in its wake
-  route(ctx, t, { W, H, k, title, accent, tin, tout }) {
+  route(ctx, t, { W, H, Y, k, title, accent, tin, tout }) {
     const u = clamp01((t - tin) / 0.9), e = 0.5 - 0.5 * Math.cos(u * Math.PI);
     const q = easeInCubic((t - tout) / 0.45);
-    const y = H * 0.47;
+    const y = Y;
     const size = fit(ctx, title, (s) => `800 ${s}px ${FONT}`, 52 * k, W * 0.8);
     const tw = ctx.measureText(title).width;
     const x0 = W / 2 - tw / 2 - 40 * k, x1 = W / 2 + tw / 2 + 40 * k;
@@ -236,7 +238,7 @@ const DRAW = {
   },
 
   // very wide, soft and blurred, tightening into sharp type; a thin line of facts below
-  cinema(ctx, t, { W, H, k, title, stats, tin, tout }) {
+  cinema(ctx, t, { W, H, Y, k, title, stats, tin, tout }) {
     const p = easeOutCubic((t - tin) / 1.1), q = smooth((t - tout) / 0.7);
     const a = smooth(p * 1.4) * (1 - q);
     if (a <= 0.003) return;
@@ -250,21 +252,21 @@ const DRAW = {
     if (blur > 0.3) ctx.filter = `blur(${blur}px)`;
     shadow(ctx, k, 0.6, 16);
     ctx.fillStyle = '#fff';
-    ctx.fillText(text, W / 2 + ls / 2, H * 0.47);
+    ctx.fillText(text, W / 2 + ls / 2, Y);
     ctx.filter = 'none';
     const p2 = smooth((t - tin - 0.55) / 0.6);
     ctx.globalAlpha = a * p2 * 0.85;
     ctx.letterSpacing = `${6 * k}px`;
     ctx.font = `600 ${14 * k}px ${FONT}`;
-    ctx.fillText(facts(stats).toLocaleUpperCase(), W / 2 + 3 * k, H * 0.47 + 46 * k);
+    ctx.fillText(facts(stats).toLocaleUpperCase(), W / 2 + 3 * k, Y + 46 * k);
   },
 
   // light blooms behind the title, which brightens in; the glow lingers, then everything dims
-  glow(ctx, t, { W, H, k, title, accent, tin, tout }) {
+  glow(ctx, t, { W, H, Y, k, title, accent, tin, tout }) {
     const p = smooth((t - tin) / 0.75), q = smooth((t - tout) / 0.6);
     const a = p * (1 - q);
     if (a <= 0.003) return;
-    const y = H * 0.47;
+    const y = Y;
     fit(ctx, title, (s) => `800 ${s}px ${FONT}`, 56 * k, W * 0.84);
     const tw = ctx.measureText(title).width;
     // bloom
@@ -285,12 +287,12 @@ const DRAW = {
   },
 
   // giant, widely-spaced title that tightens as it lands, then flies past the camera
-  zoom(ctx, t, { W, H, k, title, tin, tout }) {
+  zoom(ctx, t, { W, H, Y, k, title, tin, tout }) {
     const p = easeOutCubic((t - tin) / 0.9), q = easeInCubic((t - tout) / 0.5);
     const a = smooth(p * 1.6) * (1 - q);
     if (a <= 0.003) return;
     ctx.globalAlpha = a;
-    ctx.translate(W / 2, H * 0.47);
+    ctx.translate(W / 2, Y);
     const sc = (1.9 - 0.9 * p) * (1 + q * 2.2);
     ctx.scale(sc, sc);
     if (q > 0.02) ctx.filter = `blur(${q * 10 * k}px)`;
@@ -304,7 +306,7 @@ const DRAW = {
   },
 
   // broadcast-style lower third: accent bar, title, and a line of trip facts
-  lower(ctx, t, { W, H, k, title, stats, accent, tin, tout }) {
+  lower(ctx, t, { W, H, Y, k, title, stats, accent, tin, tout }) {
     const p = easeOutCubic((t - tin) / 0.6), q = easeInCubic((t - tout) / 0.45);
     if (p <= 0 || q >= 1) return;
     const x0 = 64 * k, y = H * 0.8;
@@ -324,11 +326,11 @@ const DRAW = {
   },
 
   // serif title between two thin rules, fading gently
-  elegant(ctx, t, { W, H, k, title, stats, tin, tout }) {
+  elegant(ctx, t, { W, H, Y, k, title, stats, tin, tout }) {
     const a = smooth((t - tin) / 0.7) * (1 - smooth((t - tout) / 0.7));
     if (a <= 0.003) return;
     ctx.globalAlpha = a;
-    const y = H * 0.465;
+    const y = Y;
     fit(ctx, title, (s) => `700 ${s}px ${SERIF}`, 58 * k, W * 0.62);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     shadow(ctx, k, 0.6, 16);

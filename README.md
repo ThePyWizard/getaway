@@ -224,6 +224,7 @@ Options → **Vehicle outline** draws a black edge around the 3D plane, car, bus
 - **Match intro** (default): each intro plays its own title, as before.
 - **The others:** Swipe, Letters rise, Reveal, Departures (an airport split-flap board), Passport stamp, Flight path (a small plane draws the title in), Cinematic, Glow, Zoom through, Lower third and Elegant.
 - **The cards** play the real animation with your own title over the current map: hover to play, click to choose and watch it on the video.
+- **Position:** every intro keeps the first city in the middle of the frame (measured at 40–55% of the height while the title shows), with its label just above it. Titles therefore sit below it, at 60% of the height (lower in wide formats), so they never cover the first city's dot or label. Lower third stays at the bottom.
 - **Timing:** a title picked on its own stays at least 1.5 s, and also plays with the "Straight in" intro.
 - **Code:** `js/titles.js` (`TITLE_ANIMS`, `drawTitleAnim()`), shared by the video and the cards.
 
