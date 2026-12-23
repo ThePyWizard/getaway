@@ -202,6 +202,10 @@ Under 820 px wide, the editor switches to a phone layout:
 
 On touch screens, each stop's move up, move down and delete buttons are always visible, instead of only on hover. The phone preview renders at 0.4× resolution to save the GPU; exports are always full resolution. Exporting needs WebCodecs: Chrome on Android, and Safari on iOS 16.4 or later.
 
+## Short hops after long flights
+
+In Recap style, when a flight is much shorter than the one before it (camera range under 1/1.8 of the previous one, e.g. Kuala Lumpur → Johor Bahru → Singapore), the camera first zooms in on the departure city while the plane waits there (0.35–1.1 s, longer for bigger jumps in scale). The short flight then plays already framed close up, and lasts at least 0.62 s.
+
 ## Vehicle outline
 
 Options → **Vehicle outline** draws a black edge around the 3D plane, car, bus and other vehicles (Cesium's model silhouette), so the white plane stays visible on light maps. Picking a map turns it on for light maps (Paper, Atlas, Vintage, Terrain, Ocean) and off for dark ones. You can switch it either way afterwards. The edge is about 1.6 px at 1080p and keeps the same proportion in previews and exports.

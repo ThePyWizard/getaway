@@ -218,6 +218,14 @@ export function buildTimeline(trip, settings, countryByIso) {
       const cam = journey ? journeyCam(km, km, mode) : { range: legRange(km), tilt: legTilt(km) };
       leg = { mode, km, H: Hm, dur, ...cam };
       leg.arc = makeArc(aV, bV, Hm);
+      // a much shorter hop after a long one (KL → Johor Bahru → Singapore): zoom in on the
+      // departure city first, while the plane waits there, so the short flight is seen up close
+      const prev = legs[legs.length - 1];
+      if (!journey && prev && prev.range > leg.range * 1.8) {
+        leg.zoomIn = clamp(0.34 * Math.log2(prev.range / leg.range), 0.35, 1.1) / speed;
+        leg.dur = Math.max(leg.dur, 0.62 / speed);
+        t += leg.zoomIn;
+      }
     } else {
       let coords = null, pending = false;
       const r = stopB.route;
@@ -418,7 +426,8 @@ function baseCamera(tl, t) {
     const { x, L } = legState(leg, tt);
     const p = arcPoint(leg, L);
     const prev = legs[leg.i - 1];
-    const r0 = prev ? prev.range : leg.range, t0 = prev ? prev.tilt : leg.tilt;
+    const pre = prev && !leg.zoomIn ? prev : leg; // zoomed in before take-off: no zoom in flight
+    const r0 = pre.range, t0 = pre.tilt;
     const k = smooth(x / 0.55);
     const bump = 1 + 0.3 * Math.sin(Math.PI * x);
     const range = Math.exp(lerp(Math.log(r0), Math.log(leg.range), k)) * bump;
@@ -438,7 +447,13 @@ function baseCamera(tl, t) {
       // dwell before this leg: hold the previous framing on the arrival city
       const prev = legs[i - 1];
       const a = places[leg.a];
-      return { lon: a.lon, lat: a.lat, range: prev.range, tilt: prev.tilt, heading: 0 };
+      const hold = { lon: a.lon, lat: a.lat, range: prev.range, tilt: prev.tilt, heading: 0 };
+      if (leg.zoomIn && t > leg.t0 - leg.zoomIn) {
+        // then settle in close for the short hop (log-space zoom reads as a steady push in)
+        const k = easeInOutCubic((t - (leg.t0 - leg.zoomIn)) / leg.zoomIn);
+        return { ...hold, range: Math.exp(lerp(Math.log(prev.range), Math.log(leg.range), k)), tilt: lerp(prev.tilt, leg.tilt, k) };
+      }
+      return hold;
     }
   }
   const last = legs[legs.length - 1];
@@ -472,7 +487,8 @@ function rawCameraJourney(tl, t) {
   const camForLeg = (leg, tt) => {
     const { x, L } = legState(leg, tt);
     const prev = legs[leg.i - 1];
-    const r0 = prev ? prev.range : leg.range, t0 = prev ? prev.tilt : leg.tilt;
+    const pre = prev && !leg.zoomIn ? prev : leg; // zoomed in before take-off: no zoom in flight
+    const r0 = pre.range, t0 = pre.tilt;
     // ground legs: follow the straight a→b line (not every road wiggle); flights: follow the plane
     let lon, lat;
     if (leg.path) {
