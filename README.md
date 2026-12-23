@@ -202,6 +202,10 @@ Under 820 px wide, the editor switches to a phone layout:
 
 On touch screens, each stop's move up, move down and delete buttons are always visible, instead of only on hover. The phone preview renders at 0.4× resolution to save the GPU; exports are always full resolution. Exporting needs WebCodecs: Chrome on Android, and Safari on iOS 16.4 or later.
 
+## Vehicle outline
+
+Options → **Vehicle outline** draws a black edge around the 3D plane, car, bus and other vehicles (Cesium's model silhouette), so the white plane stays visible on light maps. Picking a map turns it on for light maps (Paper, Atlas, Vintage, Terrain, Ocean) and off for dark ones. You can switch it either way afterwards. The edge is about 2.6 px at 1080p and keeps the same proportion in previews and exports.
+
 ## Full-screen preview and UI size
 
 - **Full screen:** the ⛶ button at the bottom-right of the preview, the **F** key, or a double-click on the preview. In full screen, click the picture or press Space to play/pause. The controls and cursor hide after about 2 s of playback; move the mouse to bring them back. Esc or F exits. On iPhone, where browsers can't full-screen a page, the preview fills the page instead.

@@ -337,10 +337,24 @@ export class GlobeScene {
   // one fixed colour (fades are done with scale) and a fixed ambient light instead of the environment map.
   _steadyModel(m, color) {
     m.color = color;
+    if (m !== this.shadowModel && color === Cesium.Color.WHITE) this._outline(m);
     if (m.environmentMapManager) m.environmentMapManager.enabled = false;
     // a fixed, even sky light instead (spherical-harmonic L00 term only) so models stay as bright
     const ibl = m.imageBasedLighting;
     if (ibl) ibl.sphericalHarmonicCoefficients = [new Cesium.Cartesian3(AMBIENT, AMBIENT, AMBIENT), ...Array.from({ length: 8 }, () => new Cesium.Cartesian3())];
+  }
+
+  // Black silhouette around the vehicles so a white plane still reads on light maps.
+  // Set once (not per frame); size is in output pixels at 1080p, scaled with the video.
+  setVehicleOutline(on, scaleK = this._outlineK || 1) {
+    this.outlineOn = !!on; this._outlineK = scaleK;
+    for (const m of Object.values(this.models || {})) this._outline(m);
+  }
+  _outline(m) {
+    const size = this.outlineOn ? Math.max(1, 2.6 * (this._outlineK || 1)) : 0;
+    if (m.silhouetteSize === size) return;
+    m.silhouetteColor = Cesium.Color.BLACK;
+    m.silhouetteSize = size;
   }
 
   get vehiclesReady() {
@@ -530,6 +544,7 @@ export class GlobeScene {
   buildTrip(tl, countryByIso, scaleK) {
     this.clearTrip();
     this.tl = tl;
+    if (scaleK && scaleK !== this._outlineK) this.setVehicleOutline(this.outlineOn, scaleK);
     const journey = tl.style === 'journey';
     this.setStyle(tl.style);
     const ls = LINE_STYLE_IDS[this.lineStyle] ?? 0;

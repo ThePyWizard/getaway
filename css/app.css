@@ -496,3 +496,4 @@ body:has(.stage-wrap.fs) .toast { z-index: 600; left: 50%; bottom: 130px; }
   .stage-wrap.fs .player { padding: 50px 14px calc(14px + env(safe-area-inset-bottom)); }
   .stage-wrap.fs .fs-btn { bottom: 40px; right: 14px; }
 }
+.sw .sw-note { display: block; font-size: 12px; font-weight: 500; color: var(--faint); margin-top: 2px; }

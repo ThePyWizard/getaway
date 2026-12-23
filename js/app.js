@@ -560,6 +560,7 @@ function updateCoach() {
 // ================= OPTIONS =================
 function setRangeFill(el) { el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min)) * 100 + '%'); }
 // ================= LOOK: map theme, route colour, line thickness =================
+const isLightTheme = (id) => MAP_THEMES.find((t) => t.id === id)?.ink === 'dark';
 function applyLook() {
   const s = state.settings;
   scene.setMapTheme(s.mapTheme);
@@ -614,7 +615,10 @@ function bindLook() {
   };
   grid.addEventListener('click', (e) => {
     const b = e.target.closest('.theme'); if (!b) return;
-    s.mapTheme = b.dataset.theme; markTheme(); applyLook(); store.save(); paintLineStyles(); paintLabels(); paintBackgrounds(); paintPulses();
+    s.mapTheme = b.dataset.theme;
+    // a light map gets the vehicle outline (the white plane disappears on it); dark maps don't need it
+    s.vehicleOutline = isLightTheme(s.mapTheme); $('vehicleOutline').checked = s.vehicleOutline; scene.setVehicleOutline(s.vehicleOutline);
+    markTheme(); applyLook(); store.save(); paintLineStyles(); paintLabels(); paintBackgrounds(); paintPulses();
     if (ready()) { setPlaying(false); seek(state.t); } else drawFrame(state.t, 0);
   });
   const sw = $('routeColors');
@@ -991,14 +995,17 @@ function bindOptions() {
   speed.addEventListener('input', () => { s.speed = +speed.value; setRangeFill(speed); lbl(); scheduleRebuild(); });
   if (s.models3d === undefined) s.models3d = true;
   if (s.madeWith === undefined) s.madeWith = true;
-  for (const id of ['showTitle', 'showDistance', 'showCountry', 'showStats', 'attribution', 'models3d', 'madeWith']) {
+  if (s.vehicleOutline === undefined) s.vehicleOutline = isLightTheme(s.mapTheme);
+  scene.setVehicleOutline(s.vehicleOutline);
+  for (const id of ['showTitle', 'showDistance', 'showCountry', 'showStats', 'attribution', 'models3d', 'madeWith', 'vehicleOutline']) {
     $(id).checked = !!s[id];
     $(id).addEventListener('change', (e) => {
       s[id] = e.target.checked; store.save();
       if (id === 'madeWith') { rebuild(); if (ready()) { setPlaying(false); seek(s.madeWith ? state.tl.stingStart + 2.4 : state.tl.duration); } return; }
+      if (id === 'vehicleOutline') scene.setVehicleOutline(s.vehicleOutline);
       scene.vehicles3d = s.models3d !== false;
       const tl = state.tl, l0 = tl.legs[0];
-      const jump = { showTitle: tl.titleIn >= 0 ? (tl.titleIn + tl.titleOut) / 2 : 0.3, showStats: tl.statsStart + 1, showDistance: l0 ? (l0.t0 + l0.t1) / 2 : 0, showCountry: l0 ? l0.t1 + 0.1 : 3, attribution: tl.statsStart + 1, models3d: l0 ? l0.t0 + (l0.t1 - l0.t0) * 0.45 : 0 }[id];
+      const jump = { showTitle: tl.titleIn >= 0 ? (tl.titleIn + tl.titleOut) / 2 : 0.3, showStats: tl.statsStart + 1, showDistance: l0 ? (l0.t0 + l0.t1) / 2 : 0, showCountry: l0 ? l0.t1 + 0.1 : 3, attribution: tl.statsStart + 1, models3d: l0 ? l0.t0 + (l0.t1 - l0.t0) * 0.45 : 0, vehicleOutline: l0 ? l0.t0 + (l0.t1 - l0.t0) * 0.45 : 0 }[id];
       if (ready()) { setPlaying(false); seek(jump); } else drawFrame(state.t, 0);
     });
   }
