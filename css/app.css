@@ -327,6 +327,11 @@ kbd { font: 600 11px var(--mono); background: #3a3e45; border-radius: 5px; paddi
 .theme .tt { position: relative; aspect-ratio: 1.25; overflow: hidden; background: #111; }
 .theme .tt img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.35); }
 .theme .tt i { position: absolute; inset: 0; }
+.theme .tt.globe { background: radial-gradient(circle at 50% 45%, rgba(120,170,255,.16), transparent 62%), var(--bg, #060a13); display: grid; place-items: center; }
+.theme .tt.globe::before { content: ''; position: absolute; inset: 0; background-image: radial-gradient(1px 1px at 18% 24%, #fff9, transparent), radial-gradient(1px 1px at 78% 18%, #fff7, transparent), radial-gradient(1px 1px at 86% 72%, #fff6, transparent), radial-gradient(1px 1px at 12% 80%, #fff5, transparent), radial-gradient(1px 1px at 60% 88%, #fff4, transparent); }
+.theme .tt.globe img { position: absolute; inset: 0; margin: auto; width: auto; height: 76%; aspect-ratio: 1; object-fit: contain; transform: none; border-radius: 50%; opacity: 0; transition: opacity .3s, transform .25s cubic-bezier(.2,.9,.25,1.3); filter: drop-shadow(0 6px 14px rgba(0,0,0,.55)); }
+.theme .tt.globe img.ok { opacity: 1; }
+.theme:hover .tt.globe img { transform: scale(1.06) rotate(-5deg); }
 .theme b { display: block; font-size: 13.5px; padding: 8px 10px 0; }
 .theme small { display: block; font-size: 11.5px; color: var(--faint); padding: 1px 10px 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .theme.on::after { content: '✓'; position: absolute; top: 7px; right: 7px; width: 22px; height: 22px; border-radius: 50%; background: var(--blue); color: #fff; font: 800 12px/22px var(--ui, sans-serif); text-align: center; }

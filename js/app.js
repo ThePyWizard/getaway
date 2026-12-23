@@ -11,7 +11,7 @@ import { journeySample } from './sample-journey.js';
 import { getProject, saveProject, addRender } from './projects.js';
 
 import { SAMPLE_TRIP } from './sample-recap.js';
-import { MAP_THEMES, themeOf, themeThumb, ROUTE_PALETTES, ROUTE_SOLIDS, routePalette, LINE_STYLES, LABEL_STYLES, LABEL_FONTS, LABEL_DEFAULTS, LANDING_PULSES } from './themes.js';
+import { MAP_THEMES, themeOf, themeThumb, forStyle, ROUTE_PALETTES, ROUTE_SOLIDS, routePalette, LINE_STYLES, LABEL_STYLES, LABEL_FONTS, LABEL_DEFAULTS, LANDING_PULSES } from './themes.js';
 import { drawLanding } from './overlay.js';
 const DEFAULT_SETTINGS = {
   speed: 1, fps: 30, format: '1080x1920',
@@ -606,6 +606,7 @@ function routeColorLabel(rc) {
 // the map, and the preview behind it switches as you go.
 let chooseTheme = () => {};
 let repaintThemeDock = () => {};
+let paintThemeCards = () => {};
 function paintPillGlobe() {
   const img = $('themePillGlobe'), th = themeOf(state.settings.mapTheme);
   globeThumb(th, { style: state.settings.style }).then((url) => { if (themeOf(state.settings.mapTheme) === th) { img.src = url; img.classList.add('ok'); } }).catch(() => {});
@@ -713,12 +714,16 @@ function bindLook() {
   const s = state.settings;
   const grid = $('themes');
   grid.innerHTML = MAP_THEMES.map((th) => {
-    const far = th.far && (th.far.recap || th.far);
-    const g = far ? far.grade : th.grade && (th.grade.recap || th.grade);
-    const filter = g ? `saturate(${g.saturation ?? 1}) contrast(${g.contrast ?? 1}) brightness(${g.brightness ?? 1})` : '';
-    const tint = th.tint ? `<i style="background:${th.tint.color};opacity:${th.tint.alpha}"></i>` : '';
-    return `<button class="theme" data-theme="${th.id}" title="${esc(th.blurb)}"><div class="tt"><img src="${themeThumb(th)}" alt="" loading="lazy" style="filter:${filter}" />${tint}</div><b>${esc(th.name)}</b><small>${esc(th.blurb)}</small></button>`;
+    const bg = forStyle(th.bg, s.style) || '#060a13';
+    return `<button class="theme" data-theme="${th.id}" title="${esc(th.blurb)}"><div class="tt globe" style="--bg:${bg}"><img alt="" /></div><b>${esc(th.name)}</b><small>${esc(th.blurb)}</small></button>`;
   }).join('');
+  // same round globes as the map picker
+  paintThemeCards = () => grid.querySelectorAll('.theme').forEach((b) => {
+    const th = MAP_THEMES.find((t) => t.id === b.dataset.theme), img = b.querySelector('img');
+    b.querySelector('.tt').style.setProperty('--bg', forStyle(th.bg, s.style) || '#060a13');
+    globeThumb(th, { size: 160, style: s.style }).then((url) => { img.src = url; img.classList.add('ok'); }).catch(() => {});
+  });
+  paintThemeCards();
   const markTheme = () => {
     grid.querySelectorAll('.theme').forEach((b) => b.classList.toggle('on', b.dataset.theme === s.mapTheme));
     $('tdList').querySelectorAll('.td').forEach((b) => b.classList.toggle('on', b.dataset.theme === s.mapTheme));
@@ -801,10 +806,17 @@ function bindBackgrounds() {
     const cur = s.background || 'auto';
     box.querySelectorAll('.lcard').forEach((b) => b.classList.toggle('on', b.dataset.bg === cur));
     $('bgName').textContent = (BACKGROUNDS.find((b) => b.id === cur) || BACKGROUNDS[0]).name;
-    const key = String(scene.bgFill);
+    const th = themeOf(s.mapTheme);
+    const key = `${scene.bgFill}|${th.id}|${s.style}`;
     if (painted === key) return;
     painted = key;
-    box.querySelectorAll('.lcard').forEach((b) => spaceBg.preview(b.querySelector('canvas'), b.dataset.bg, scene.bgFill));
+    const paintAll = (globe) => box.querySelectorAll('.lcard').forEach((b) => spaceBg.preview(b.querySelector('canvas'), b.dataset.bg, scene.bgFill, globe));
+    paintAll(null); // placeholder globe straight away, the real one when it's ready
+    globeThumb(th, { size: 160, style: s.style }).then((url) => {
+      const im = new Image();
+      im.onload = () => { if (painted === key) paintAll(im); };
+      im.src = url;
+    }).catch(() => {});
   };
   box.addEventListener('click', (e) => {
     const b = e.target.closest('.lcard'); if (!b) return;
@@ -1143,7 +1155,7 @@ function setStyle(st) {
   state.settings.style = st;
   document.querySelectorAll('#styles button').forEach((x) => x.classList.toggle('on', x.dataset.style === st));
   $('routeColorName').textContent = routeColorLabel(state.settings.routeColor);
-  paintLineStyles(); paintLabels(); paintPulses(); repaintThemeDock(); paintPillGlobe();
+  paintLineStyles(); paintLabels(); paintPulses(); repaintThemeDock(); paintPillGlobe(); paintThemeCards(); paintBackgrounds();
   overlay.reset(); rebuild(); setPlaying(false); seek(ready() ? state.tl.legs[0]?.t1 ?? 1.6 : 1.6);
   toast(st === 'journey' ? 'Journey style: roads, ferries & vehicles' : 'Recap style: colourful flight arcs');
 }

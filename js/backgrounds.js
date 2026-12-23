@@ -324,7 +324,7 @@ export class SpaceBackground {
   }
 
   // small picture for the picker (no globe effects; a dark disc stands in for Earth)
-  preview(canvas, id, fill) {
+  preview(canvas, id, fill, globe) {
     const g = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
     if (id === 'auto') { g.fillStyle = fill || '#060a13'; g.fillRect(0, 0, W, H); starField(g, W, H, rng(7), W * H / 700, W / 300); }
     else {
@@ -335,6 +335,14 @@ export class SpaceBackground {
     if (id === 'eclipse') this._eclipse(g, 0, fake, W, H, W / 1080);
     if (id === 'sunrise') this._sunrise(g, 0, fake, W, H, W / 1080);
     const D = this._disc(fake, W, H);
+    if (globe) {
+      // the current map theme's own globe (same thumbnail as the map picker), with a soft halo
+      const halo = g.createRadialGradient(D.cx, D.cy, D.r * 0.92, D.cx, D.cy, D.r * 1.18);
+      halo.addColorStop(0, 'rgba(140,190,255,.28)'); halo.addColorStop(1, 'rgba(140,190,255,0)');
+      g.fillStyle = halo; g.beginPath(); g.arc(D.cx, D.cy, D.r * 1.18, 0, TAU); g.fill();
+      g.drawImage(globe, D.cx - D.r, D.cy - D.r, D.r * 2, D.r * 2);
+      return;
+    }
     const eg = g.createRadialGradient(D.cx - D.r * 0.3, D.cy - D.r * 0.3, D.r * 0.1, D.cx, D.cy, D.r);
     eg.addColorStop(0, '#2b5c8f'); eg.addColorStop(1, '#0b1f3a');
     g.fillStyle = eg; g.beginPath(); g.arc(D.cx, D.cy, D.r, 0, TAU); g.fill();
