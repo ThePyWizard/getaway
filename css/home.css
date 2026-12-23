@@ -162,3 +162,15 @@ svg { width: 22px; height: 22px; display: block; }
   .samples { flex-wrap: wrap; }
   .cards.list .card-body { grid-template-columns: 1fr; gap: 4px; }
 }
+@media (max-width: 600px) {
+  .news { gap: 10px; padding: 8px; }
+  .news-thumb { width: 64px; height: 44px; }
+  .news-txt { display: none; }
+  .news .pill { flex: 1; height: 44px; font-size: 15px; padding: 0 14px; justify-content: center; }
+  .tools { flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+  .seg button { height: 40px; min-width: 44px; font-size: 15px; }
+  .seg.tabs button { padding: 0 16px; }
+  .seg-btn { width: 46px; height: 46px; }
+  .samples-txt { min-width: 0; }
+  .samples-btns { flex-wrap: wrap; justify-content: flex-start; }
+}

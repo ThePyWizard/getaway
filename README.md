@@ -182,6 +182,17 @@ Exported videos end with a 3.2 s branded sting:
 - The logo uses the exact vector paths from `assets/brand/getaway-horizontal-white.svg`; it is never redrawn or recoloured. The code is in `js/sting.js`.
 - Ready-made clips for other uses are in `assets/brand/sting/` (9:16, 16:9 and 1:1, 3.8 s, 30 fps). `sting.html` previews the sting and re-exports these clips.
 
+## Phones
+
+Under 820 px wide, the editor switches to a phone layout:
+- The preview is on top and the panel below it.
+- The rail becomes a bottom tab bar.
+- The map style and format buttons show icons only.
+- The zoom slider and chapter strip are hidden.
+- The add bar only shows on the Route tab.
+
+On touch screens, each stop's move up, move down and delete buttons are always visible, instead of only on hover. The phone preview renders at 0.4× resolution to save the GPU; exports are always full resolution. Exporting needs WebCodecs: Chrome on Android, and Safari on iOS 16.4 or later.
+
 ## Deploy
 
 Getaway is a static site: every page, the 3D rendering and the MP4 export all run in the visitor's browser, so there's no build step and no server code.

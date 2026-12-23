@@ -66,6 +66,7 @@ function toast(msg) {
 function showPane(name) {
   document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === name));
   document.querySelectorAll('.rail-btn[data-panel]').forEach((b) => b.classList.toggle('active', b.dataset.panel === name));
+  $('side').dataset.pane = name;
   const wasCollapsed = $('app').classList.contains('collapsed');
   $('app').classList.remove('collapsed'); $('expandBtn').hidden = true;
   if (wasCollapsed) setTimeout(layout, 360);
@@ -78,15 +79,18 @@ function focusAdd() {
 }
 
 // ================= LAYOUT =================
+const isPhone = () => matchMedia('(max-width: 820px)').matches;
+const PREVIEW_RES = () => (isPhone() ? 0.4 : 0.5); // lighter preview rendering on phones
 function layout() {
   const { W, H } = dims();
   const st = $('stage');
-  const availW = st.clientWidth - 220, availH = st.clientHeight - 8;
-  const s = Math.max(0.05, Math.min(availW / W, availH / H)) * state.zoom;
+  const phone = isPhone();
+  const availW = st.clientWidth - (phone ? 16 : 220), availH = st.clientHeight - 8;
+  const s = Math.max(0.05, Math.min(availW / W, availH / H)) * (phone ? 1 : state.zoom);
   const fr = $('frame');
   fr.style.width = W + 'px'; fr.style.height = H + 'px';
   // pinned to the top edge like an editor canvas; zooming grows it downward/centred
-  const y = state.zoom > 1 ? (-H * s) / 2 : -st.clientHeight / 2;
+  const y = !phone && state.zoom > 1 ? (-H * s) / 2 : -st.clientHeight / 2;
   fr.style.transform = `translate(${(-W * s) / 2}px, ${y}px) scale(${s})`;
   fr.style.borderRadius = `0 0 ${22 / s}px ${22 / s}px`;
   updateCoach();
@@ -1046,7 +1050,7 @@ async function runExport(opts = {}) {
     $('prog').hidden = true;
     $('startRender').innerHTML = ($('done').hidden ? 'Start render' : 'Render again') + ' <svg><use href="#i-arrow"/></svg>';
     $('startRender').classList.replace('dark', 'blue');
-    scene.setResolutionScale(0.5);
+    scene.setResolutionScale(PREVIEW_RES());
     scene.setExportQuality(false);
     drawFrame(state.t, 0);
     updateCoach();
@@ -1070,7 +1074,7 @@ async function boot() {
   $('tripName').value = project.name || 'Untitled trip';
   document.title = `${$('tripName').value} · Getaway`;
   $('tripName').addEventListener('input', () => (document.title = `${$('tripName').value || 'Untitled trip'} · Getaway`));
-  scene.setResolutionScale(0.5);
+  scene.setResolutionScale(PREVIEW_RES());
   applyFormat();
   bindOptions(); bindLook(); bindChrome(); bindScrub(); setupSearch();
   await document.fonts.load('700 40px Inter');
