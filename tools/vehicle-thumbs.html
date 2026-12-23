@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Vehicle thumbnails (dev tool)</title>
+<script>window.CESIUM_BASE_URL = 'https://cdn.jsdelivr.net/npm/cesium@1.124.0/Build/Cesium/';</script>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.124.0/Build/Cesium/Cesium.js"></script>
+<link href="https://cdn.jsdelivr.net/npm/cesium@1.124.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet" />
+<style>html,body{margin:0;background:#222}#c{width:480px;height:360px;overflow:hidden}#c canvas{width:100%!important;height:100%!important}</style>
+</head><body><div id="c"></div>
+<!-- Renders the picker thumbnails (assets/vehicles/<id>.webp) with the same engine and lighting as
+     the video. Open it on the local server and call `await renderThumb(id)` → webp data URL. -->
+<script type="module">
+import { VEHICLES_LIST, VEHICLE } from '../js/vehicles.js';
+import { vehicleGlbUrl } from '../js/models.js';
+const C = Cesium;
+const viewer = new C.Viewer('c', {
+  globe: false, skyBox: false, skyAtmosphere: false, baseLayer: false, animation: false, timeline: false,
+  baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false, navigationHelpButton: false,
+  fullscreenButton: false, infoBox: false, selectionIndicator: false,
+  contextOptions: { webgl: { alpha: true, preserveDrawingBuffer: true, antialias: true } }, msaaSamples: 4,
+});
+const scene = viewer.scene;
+scene.backgroundColor = C.Color.TRANSPARENT;
+scene.highDynamicRange = false;
+if (scene.sun) scene.sun.show = false; if (scene.moon) scene.moon.show = false;
+scene.light = new C.DirectionalLight({ direction: new C.Cartesian3(0, 0, -1), intensity: 2.4 });
+viewer.resolutionScale = 2;
+const AMBIENT = 1.6;
+const origin = C.Cartesian3.fromDegrees(0, 0, 0);
+const enu = C.Transforms.eastNorthUpToFixedFrame(origin);
+let cur = null;
+window.renderThumb = async (id, { heading = 232, pitch = -22 } = {}) => {
+  const v = VEHICLE[id];
+  if (cur) { scene.primitives.remove(cur); cur = null; }
+  const opts = v.built ? { url: vehicleGlbUrl(v.built), upAxis: C.Axis.Z, forwardAxis: C.Axis.X } : { url: '../' + v.url, upAxis: C.Axis.Y, forwardAxis: C.Axis.Z };
+  const m = await C.Model.fromGltfAsync({ ...opts, backFaceCulling: false });
+  m.color = C.Color.WHITE;
+  if (m.environmentMapManager) m.environmentMapManager.enabled = false;
+  if (m.imageBasedLighting) m.imageBasedLighting.sphericalHarmonicCoefficients = [new C.Cartesian3(AMBIENT, AMBIENT, AMBIENT), ...Array.from({ length: 8 }, () => new C.Cartesian3())];
+  // 1 unit long, centred like in the video (forward = east)
+  const sc = (v.len ? 1 / v.len : 1) * 100; // ~100 m long: clear of the near plane
+  const off = v.len ? -v.cz * sc * (v.flip ? -1 : 1) : 0;
+  const yaw = v.flip ? Math.PI : 0;
+  const local = C.Matrix4.multiply(C.Matrix4.fromTranslation(new C.Cartesian3(off, 0, 0)), C.Matrix4.fromRotationTranslation(C.Matrix3.fromRotationZ(yaw)), new C.Matrix4());
+  C.Matrix4.multiplyByUniformScale(local, sc, local);
+  m.modelMatrix = C.Matrix4.multiply(enu, local, new C.Matrix4());
+  scene.primitives.add(m); cur = m;
+  for (let i = 0; i < 200 && !m.ready; i++) { scene.render(); await new Promise((r) => setTimeout(r, 20)); }
+  // frame from the known size (every vehicle is 100 m long here), centred a little above the ground
+  const hgt = v.len ? (v.h / v.len) * 100 : (v.upright ? 140 : 60);
+  const target = C.Matrix4.multiplyByPoint(enu, new C.Cartesian3(0, 0, hgt * 0.45), new C.Cartesian3());
+  const cam = scene.camera;
+  cam.frustum.fov = C.Math.toRadians(26);
+  cam.frustum.near = 1;
+  cam.lookAt(target, new C.HeadingPitchRange(C.Math.toRadians(heading), C.Math.toRadians(pitch), Math.max(100, hgt * 1.1) * 4.2));
+  // key light from the upper left of the view, as in the video
+  const dir = new C.Cartesian3();
+  C.Cartesian3.add(C.Cartesian3.multiplyByScalar(C.Cartesian3.normalize(origin, new C.Cartesian3()), -1, new C.Cartesian3()), C.Cartesian3.multiplyByScalar(cam.rightWC, 0.55, new C.Cartesian3()), dir);
+  C.Cartesian3.add(dir, C.Cartesian3.multiplyByScalar(cam.directionWC, 0.35, new C.Cartesian3()), dir);
+  scene.light = new C.DirectionalLight({ direction: C.Cartesian3.normalize(dir, dir), intensity: 2.4 });
+  for (let i = 0; i < 6; i++) { scene.render(); await new Promise((r) => setTimeout(r, 30)); }
+  // crop to the drawn pixels and centre in a fixed tile, so every vehicle fills its tile the same way
+  const src = scene.canvas, W = src.width, H = src.height;
+  const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H;
+  const tg = tmp.getContext('2d'); tg.drawImage(src, 0, 0);
+  const d = tg.getImageData(0, 0, W, H).data;
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const TW = 320, TH = 240, pad = 0.1;
+  const out = document.createElement('canvas'); out.width = TW; out.height = TH;
+  if (x1 > x0) {
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, k = Math.min((TW * (1 - 2 * pad)) / bw, (TH * (1 - 2 * pad)) / bh);
+    const og = out.getContext('2d'); og.imageSmoothingQuality = 'high';
+    og.drawImage(src, x0, y0, bw, bh, (TW - bw * k) / 2, (TH - bh * k) / 2 + TH * 0.02, bw * k, bh * k);
+  }
+  return out.toDataURL('image/webp', 0.88);
+};
+window.ids = VEHICLES_LIST.map((v) => v.id);
+window.__scene = scene; window.__cur = () => cur;
+window.ready = true;
+</script></body></html>

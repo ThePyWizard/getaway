@@ -15,6 +15,7 @@ import { MAP_THEMES, themeOf, themeThumb, forStyle, ROUTE_PALETTES, ROUTE_SOLIDS
 import { drawLanding } from './overlay.js';
 import { TITLE_ANIMS, drawTitleAnim, titleAnimFor } from './titles.js';
 import { titleIdeas } from './titleideas.js';
+import { VEHICLE_CATS, VEHICLES_LIST, VEHICLE, vehicleFor, thumbUrl } from './vehicles.js';
 const DEFAULT_SETTINGS = {
   speed: 1, fps: 30, format: '1080x1920',
   showTitle: true, showDistance: true, showCountry: true, showStats: true, models3d: true,
@@ -311,14 +312,15 @@ function renderRoute() {
       const J = state.settings.style === 'journey';
       const mode = J ? (MODES[s.mode] ? s.mode : defaultMode(km)) : 'plane';
       const shownKm = leg ? leg.km : km;
-      const icon = mode === 'plane' ? '<svg viewBox="0 0 100 100"><use href="#i-plane"/></svg>' : `<span class="emo">${MODES[mode].emoji}</span>`;
+      const veh = vehicleFor(mode, s.vehicle);
+      const icon = J ? `<img class="veh" src="${thumbUrl(veh.id)}" alt="">` : '<svg viewBox="0 0 100 100"><use href="#i-plane"/></svg>';
       const rt = s.route && s.route.key === routeKey(p, s, mode) ? s.route : null;
       const status = leg?.pending ? '<span class="routing">finding road…</span>'
         : J && MODES[mode].profile && rt?.failed
           ? (rt.noRoad ? '<span class="routing warn" title="No road between these places">no road · straight</span>'
             : `<button class="routing retry" data-stop="${i}" title="The road service didn't answer. Try again">straight · retry ↻</button>`)
           : '';
-      html.push(`<li class="hop" data-leg="${i - 1}" data-stop="${i}" style="--c:${color}" title="Play this leg"><button class="hop-plane ${J ? 'pick' : ''}" data-stop="${i}" title="${J ? 'Change transport: ' + MODES[mode].label : 'Flight'}">${icon}</button><span class="km">${fmtKm(shownKm)}<small> km</small></span>${status}${leg ? `<span class="dur">▶ ${leg.dur.toFixed(1)} s</span>` : ''}</li>`);
+      html.push(`<li class="hop" data-leg="${i - 1}" data-stop="${i}" style="--c:${color}" title="Play this leg"><button class="hop-plane ${J ? 'pick' : ''}" data-stop="${i}" title="${J ? 'Change transport: ' + veh.name : 'Flight'}">${icon}</button><span class="km">${fmtKm(shownKm)}<small> km</small></span>${status}${leg ? `<span class="dur">▶ ${leg.dur.toFixed(1)} s</span>` : ''}</li>`);
     }
     html.push(`<li class="stop" data-i="${i}" style="animation-delay:${Math.min(i * 22, 260)}ms">
       <div class="stop-chip" draggable="true" title="Drag to reorder · click to preview">
@@ -391,26 +393,53 @@ function renderRoute() {
 }
 
 // ================= TRANSPORT MODES & ROUTING =================
+// Transport picker: vehicles in categories, each a rendered 3D tile. A vehicle travels the way
+// its category does (flight arc, roads, rails, sea, trails).
+const CAT_HINT = { air: 'Flies in an arc', road: 'Follows the roads', rail: 'Straight along the line', sea: 'Sails across the water', foot: 'Follows walking trails' };
 function openModeMenu(anchor, stopIdx) {
   document.getElementById('modeMenu')?.remove();
   const s = state.trip.stops[stopIdx];
   const p = state.trip.stops[stopIdx - 1];
   const km = distanceKm(p.lon, p.lat, s.lon, s.lat);
-  const cur = MODES[s.mode] ? s.mode : defaultMode(km);
+  const curMode = MODES[s.mode] ? s.mode : defaultMode(km);
+  const cur = vehicleFor(curMode, s.vehicle);
+  let cat = cur.cat;
   const m = document.createElement('div');
-  m.id = 'modeMenu'; m.className = 'mode-menu';
-  m.innerHTML = `<div class="mm-title">${esc(p.name)} → ${esc(s.name)}</div>` + MODE_ORDER.map((k) => `<button data-m="${k}" class="${k === cur ? 'on' : ''}"><span>${MODES[k].emoji}</span>${MODES[k].label}</button>`).join('');
+  m.id = 'modeMenu'; m.className = 'mode-menu veh-menu';
+  m.innerHTML = `<div class="vm-head"><div class="mm-title">${esc(p.name)} <span>→</span> ${esc(s.name)}</div><small>${fmtKm(km)} km</small></div>
+    <div class="vm-tabs" role="tablist">${VEHICLE_CATS.map((c) => `<button role="tab" data-cat="${c.id}">${c.name}<i>${VEHICLES_LIST.filter((v) => v.cat === c.id).length}</i></button>`).join('')}</div>
+    <div class="vm-hint"></div>
+    <div class="vm-grid"></div>`;
+  const paint = () => {
+    m.querySelectorAll('.vm-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.cat === cat));
+    m.querySelector('.vm-hint').textContent = CAT_HINT[cat];
+    const g = m.querySelector('.vm-grid');
+    g.innerHTML = VEHICLES_LIST.filter((v) => v.cat === cat).map((v, i) =>
+      `<button class="vm-tile ${v.id === cur.id ? 'on' : ''}" data-v="${v.id}" style="animation-delay:${i * 18}ms" title="${esc(v.name)}"><img src="${thumbUrl(v.id)}" alt="" loading="lazy" draggable="false"><span>${esc(v.name)}</span></button>`).join('');
+    g.scrollTop = 0;
+  };
+  paint();
   document.body.appendChild(m);
-  const r = anchor.getBoundingClientRect(), z = uiScale();
-  m.style.left = (r.right + 8) / z + 'px';
-  m.style.top = Math.min(window.innerHeight / z - m.offsetHeight - 10, (r.top - 10) / z) + 'px';
+  const place = () => {
+    const r = anchor.getBoundingClientRect(), z = uiScale();
+    const left = Math.min((r.right + 10) / z, window.innerWidth / z - m.offsetWidth - 10);
+    m.style.left = Math.max(10, left) + 'px';
+    m.style.top = Math.max(10, Math.min(window.innerHeight / z - m.offsetHeight - 10, (r.top - 14) / z)) + 'px';
+  };
+  place();
   m.addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    s.mode = b.dataset.m; s.modeSet = true; m.remove();
-    rebuild();
+    e.stopPropagation();
+    const tab = e.target.closest('[data-cat]');
+    if (tab) { cat = tab.dataset.cat; paint(); return; }
+    const b = e.target.closest('[data-v]'); if (!b) return;
+    const v = VEHICLE[b.dataset.v];
+    s.mode = v.mode; s.vehicle = v.id; s.modeSet = true; m.remove();
+    scene.ensureVehicle(v.id);
+    store.save(); rebuild(); ensureRoutes();
     const l = state.tl.legs[stopIdx - 1]; if (l) { seek(l.t0 - 0.15); setPlaying(true); }
   });
-  setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }), 0);
+  const close = (e) => { if (e.type === 'keydown' && e.key !== 'Escape') return; m.remove(); document.removeEventListener('click', close); document.removeEventListener('keydown', close); };
+  setTimeout(() => { document.addEventListener('click', close); document.addEventListener('keydown', close); }, 0);
 }
 
 // Fetch road / trail geometry for ground legs in the background (one request at a time,
@@ -1683,6 +1712,7 @@ async function runExport(opts = {}) {
     clearTimeout(rebuildTimer); rebuild();
     $('startRender').textContent = 'Cancel';
   }
+  await scene.vehiclesForTrip({ settle: true }); // every picked vehicle model is drawable before frame 1
   scene.setResolutionScale(1);
   scene.setExportQuality(true);
   overlay.reset();
@@ -1751,6 +1781,7 @@ async function runExport(opts = {}) {
 async function boot() {
   scene = new GlobeScene($('cesium'), $('credits'));
   await scene.init();
+  scene.onVehicleLoaded = () => { if (!state.playing && !state.exporting) drawFrame(state.t, 0); };
   overlay = new Overlay();
   octx = $('overlay').getContext('2d');
   bctx = $('bgcanvas').getContext('2d');

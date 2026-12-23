@@ -219,6 +219,46 @@ function hiker() {
 }
 
 // soft round shadow: dark centre fading to transparent (vertex colours, unlit, blended)
+// folded paper dart: two wing panels with a slight dihedral and a centre keel
+function paperplane() {
+  const m = new Mesh(), P = '#fbfcfe', S = '#dfe5ee';
+  const nose = [0.5, 0, 0.02], tail = [-0.5, 0, 0.02], keel = [-0.42, 0, -0.07];
+  for (const s of [1, -1]) {
+    const tip = [-0.5, s * 0.36, 0.07], root = [-0.5, s * 0.03, 0.02];
+    m.tri(P, nose, tip, root);       // wing
+    m.tri(S, nose, root, tail);      // fold strip
+    m.tri(S, nose, tail, keel);      // keel half
+  }
+  // crease lines (thin darker slivers) to read the folds
+  m.tri('#c9d2de', [0.5, 0, 0.022], [-0.5, 0.03, 0.023], [-0.5, 0.012, 0.023]);
+  m.tri('#c9d2de', [0.5, 0, 0.022], [-0.5, -0.03, 0.023], [-0.5, -0.012, 0.023]);
+  return m;
+}
+
+// hot-air balloon: striped envelope (lathe), basket on ropes. About 1 unit across.
+function balloon() {
+  const m = new Mesh();
+  const cols = ['#e9483f', '#f6c445', '#2f6fd6', '#f4f6fa'];
+  const prof = [[0.0, 1.62], [0.22, 1.58], [0.38, 1.45], [0.48, 1.25], [0.5, 1.05], [0.46, 0.84], [0.36, 0.64], [0.22, 0.46], [0.1, 0.34]];
+  const seg = 16, zOff = -0.2;
+  const at = (r, z, a) => [r * Math.cos(a), r * Math.sin(a), z + zOff];
+  for (let i = 0; i < seg; i++) {
+    const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2, col = cols[i % cols.length];
+    for (let j = 0; j < prof.length - 1; j++) {
+      const [r0, z0] = prof[j], [r1, z1] = prof[j + 1];
+      const nn = (r, z, a) => norm([Math.cos(a) * (r + 0.001), Math.sin(a) * (r + 0.001), (z - 1.0) * 0.6]);
+      const A = at(r0, z0, a0), B = at(r0, z0, a1), Cc = at(r1, z1, a1), D = at(r1, z1, a0);
+      m.triN(col, A, B, Cc, nn(r0, z0, a0), nn(r0, z0, a1), nn(r1, z1, a1));
+      m.triN(col, A, Cc, D, nn(r0, z0, a0), nn(r1, z1, a1), nn(r1, z1, a0));
+    }
+  }
+  // ropes and basket
+  for (const [x, y] of [[0.07, 0.07], [-0.07, 0.07], [0.07, -0.07], [-0.07, -0.07]]) m.box('#5b4632', x * 1.15, y * 1.15, 0.04 + zOff + 0.12, 0.008, 0.008, 0.2);
+  m.box('#8a6236', 0, 0, zOff + 0.0, 0.17, 0.17, 0.12);
+  m.box('#6b4a28', 0, 0, zOff + 0.065, 0.18, 0.18, 0.02);
+  return m;
+}
+
 function shadowDisc(seg = 28) {
   const pos = [], col = [];
   for (let i = 0; i < seg; i++) {
@@ -285,6 +325,8 @@ export const VEHICLES = {
   motorbike: { build: scooter, size: 104 },
   ferry: { build: ferry, size: 132 },
   walk: { build: hiker, size: 92 },
+  paperplane: { build: paperplane, size: 120 },
+  balloon: { build: balloon, size: 110 },
 };
 
 export function vehicleGlbUrl(mode) {

@@ -7,10 +7,11 @@ export const MODES = {
   car: { label: 'Car', emoji: '🚗', ground: true, profile: 'car' },
   bus: { label: 'Bus / van', emoji: '🚐', ground: true, profile: 'car' },
   motorbike: { label: 'Motorbike', emoji: '🛵', ground: true, profile: 'car' },
+  train: { label: 'Train', emoji: '🚆', ground: true },
   ferry: { label: 'Ferry', emoji: '⛴️', ground: true },
   walk: { label: 'Hike / walk', emoji: '🥾', ground: true, profile: 'foot' },
 };
-export const MODE_ORDER = ['plane', 'car', 'bus', 'motorbike', 'ferry', 'walk'];
+export const MODE_ORDER = ['plane', 'car', 'bus', 'motorbike', 'train', 'ferry', 'walk'];
 export const defaultMode = (km) => (km > 300 ? 'plane' : 'car');
 
 const R_KM = 6371.0088;

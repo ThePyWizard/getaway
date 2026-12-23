@@ -4,6 +4,7 @@
 // rebuilds per frame), which keeps every frame perfectly smooth.
 import { cameraAt, legState, arcPoint, activeLeg } from './timeline.js';
 import { VEHICLES, vehicleGlbUrl, shadowGlbUrl } from './models.js';
+import { VEHICLE, DEFAULT_VEHICLE } from './vehicles.js';
 const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const easeOutBackS = (x) => { const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
 const easeInCubicS = (x) => x * x * x;
@@ -312,13 +313,9 @@ export class GlobeScene {
     this.vehicles3d = true;
     this.models = {};
     const opts = { upAxis: Cesium.Axis.Z, forwardAxis: Cesium.Axis.X, show: false, minimumPixelSize: 0, backFaceCulling: false };
-    const jobs = Object.keys(VEHICLES).map(async (mode) => {
-      try {
-        const m = await Cesium.Model.fromGltfAsync({ url: vehicleGlbUrl(mode), ...opts });
-        this._steadyModel(m, Cesium.Color.WHITE);
-        this.scene.primitives.add(m); this.models[mode] = m;
-      } catch (e) { console.warn('vehicle model failed', mode, e); }
-    });
+    this._vehJobs = new Map();
+    // the built-in default for every mode loads now; other vehicles load when a trip uses them
+    const jobs = [...new Set(Object.values(DEFAULT_VEHICLE))].map((id) => this.ensureVehicle(id));
     jobs.push((async () => {
       try {
         this.shadowModel = await Cesium.Model.fromGltfAsync({ url: shadowGlbUrl(), ...opts });
@@ -328,6 +325,42 @@ export class GlobeScene {
     })());
     await Promise.all(jobs);
     this.scene.light = new Cesium.DirectionalLight({ direction: new Cesium.Cartesian3(0, 0, -1), intensity: 2.4 });
+  }
+
+  // Load one vehicle (by catalogue id) once; resolves when it can be shown.
+  ensureVehicle(id) {
+    const v = VEHICLE[id];
+    if (!v || !this._vehJobs) return Promise.resolve();
+    if (this._vehJobs.has(id)) return this._vehJobs.get(id);
+    const job = (async () => {
+      try {
+        // built models are Z-up / X-forward; the kit models are standard glTF (Y-up, length along Z)
+        const opts = v.built
+          ? { url: vehicleGlbUrl(v.built), upAxis: Cesium.Axis.Z, forwardAxis: Cesium.Axis.X }
+          : { url: v.url, upAxis: Cesium.Axis.Y, forwardAxis: Cesium.Axis.Z };
+        const m = await Cesium.Model.fromGltfAsync({ ...opts, show: false, minimumPixelSize: 0, backFaceCulling: false });
+        this._steadyModel(m, Cesium.Color.WHITE);
+        if (!v.built) { // the kits' pastel textures read brighter than the built models' flat colours
+          m.lightColor = new Cesium.Cartesian3(2.0, 2.0, 2.0);
+          const K = AMBIENT * 0.78;
+          if (m.imageBasedLighting) m.imageBasedLighting.sphericalHarmonicCoefficients = [new Cesium.Cartesian3(K, K, K), ...Array.from({ length: 8 }, () => new Cesium.Cartesian3())];
+        }
+        this.scene.primitives.add(m); this.models[id] = m;
+      } catch (e) { console.warn('vehicle model failed', id, e); }
+    })();
+    this._vehJobs.set(id, job);
+    return job;
+  }
+  // every vehicle the current trip shows (exports wait for this)
+  async vehiclesForTrip({ settle = false } = {}) {
+    if (!this.tl || !this.vehicles3d) return;
+    const ids = [...new Set(this.tl.legs.map((l) => l.vehicle))];
+    await Promise.all(ids.map((id) => this.ensureVehicle(id)));
+    // a hidden model finishes building its GPU resources as frames render; for an export,
+    // render until every picked one is drawable so the first frames never fall back
+    for (let i = 0; settle && i < 200 && !ids.every((id) => !this.models[id] || this.models[id].ready); i++) {
+      this.render(); await new Promise((r) => setTimeout(r, 25));
+    }
   }
 
   // Smooth playback: a Cesium Model rebuilds its draw commands (and, because of a Cesium quirk that
@@ -358,7 +391,7 @@ export class GlobeScene {
   }
 
   get vehiclesReady() {
-    return this.vehicles3d && Object.keys(VEHICLES).every((k) => this.models?.[k]);
+    return this.vehicles3d && Object.values(DEFAULT_VEHICLE).every((k) => this.models?.[k]);
   }
 
   _place(model, P, f, l, u, sx, sy, sz) {
@@ -454,8 +487,12 @@ export class GlobeScene {
     if (!pose) return;
     const { leg, ground, mode, p, grow, alpha } = pose;
     let { f } = pose;
-    const model = this.models[mode] || this.models.car;
+    // the picked vehicle, or the built-in one for the mode while it loads
+    let veh = VEHICLE[leg.vehicle] && VEHICLE[leg.vehicle].mode === mode ? VEHICLE[leg.vehicle] : VEHICLE[DEFAULT_VEHICLE[mode]];
+    if (!this.models[veh.id]?.ready) veh = VEHICLE[DEFAULT_VEHICLE[mode]];
+    const model = this.models[veh.id];
     if (!model) return;
+    if (veh.upright) { const fh = this._legDir(leg, legState(leg, t).L, true); if (fh) f = fh; }
     const C = Cesium.Cartesian3;
     const Pg = C.fromDegrees(p.lon, p.lat, 0);
     const n = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(Pg, new C());
@@ -469,12 +506,16 @@ export class GlobeScene {
     let P = C.fromDegrees(p.lon, p.lat, baseH);
     const toCam = C.normalize(C.subtract(cam, P, new C()), new C());
     if (C.dot(toCam, n) < -0.02 && !this.occluder.isPointVisible(P)) return;
-    const s = VEHICLES[mode].size * k * mpp(C.distance(cam, P)) * Math.max(grow, 0.001);
+    const s = veh.size * k * mpp(C.distance(cam, P)) * Math.max(grow, 0.001);
     let lift = 0.02 * s;
     if (mode === 'walk') lift += 0.05 * s * Math.abs(Math.sin(t * 9));
-    else if (ground && mode !== 'ferry') lift += 0.008 * s * Math.abs(Math.sin(t * 23));
+    else if (ground && mode !== 'ferry' && mode !== 'train') lift += 0.008 * s * Math.abs(Math.sin(t * 23));
     P = C.add(P, C.multiplyByScalar(n, lift, new C()), P);
-    const sa = s * clamp01(alpha); // fade = shrink (colour stays fixed, see _steadyModel)
+    let sa = s * clamp01(alpha); // fade = shrink (colour stays fixed, see _steadyModel)
+    if (veh.len) { // kit model: scale its length to 1 unit and centre it on the route
+      sa /= veh.len;
+      C.add(P, C.multiplyByScalar(f, -veh.cz * sa * (veh.flip ? -1 : 1), new C()), P);
+    }
     this._place(model, P, f, l, u, sa, sa, sa);
     model.show = alpha > 0.01;
     // soft shadow on the ground
@@ -544,6 +585,7 @@ export class GlobeScene {
   buildTrip(tl, countryByIso, scaleK) {
     this.clearTrip();
     this.tl = tl;
+    this.vehiclesForTrip().then(() => this.onVehicleLoaded?.());
     if (scaleK && scaleK !== this._outlineK) this.setVehicleOutline(this.outlineOn, scaleK);
     const journey = tl.style === 'journey';
     this.setStyle(tl.style);

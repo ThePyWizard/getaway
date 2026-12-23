@@ -52,6 +52,7 @@ export const TJ = {
 };
 import { STING_SECONDS } from './sting.js';
 import { titleAnimFor } from './titles.js';
+import { vehicleFor } from './vehicles.js';
 export const JOURNEY_COLOR = '#3D8BF7';
 
 // ---- intros & outros ----
@@ -251,7 +252,8 @@ export function buildTimeline(trip, settings, countryByIso) {
       const r = stopB.route;
       if (mode === 'ferry') coords = ferryCoords(a, b);
       else if (r && r.key === routeKey(a, b, mode) && r.coords?.length > 1) coords = r.coords;
-      else { coords = straightCoords(a, b); pending = !(r && r.key === routeKey(a, b, mode) && r.failed); }
+      // no road to fetch (trains: a straight run between stations), or a road still loading
+      else { coords = straightCoords(a, b); pending = !!MODES[mode].profile && !(r && r.key === routeKey(a, b, mode) && r.failed); }
       const path = makePath(coords);
       const km = mode !== 'ferry' && r && r.key === routeKey(a, b, mode) && r.km ? r.km : path.km;
       const [w, so, e, no] = path.bbox;
@@ -260,6 +262,7 @@ export function buildTimeline(trip, settings, countryByIso) {
       leg.arc = { M: path.M };
     }
     Object.assign(leg, {
+      vehicle: vehicleFor(mode, stopB.vehicle).id,
       i: legs.length, a: a.idx, b: b.idx, aV, bV, t0: t, t1: t + leg.dur,
       kmRounded: Math.round(leg.km), kmLabel: leg.km < 100 ? +leg.km.toFixed(1) : Math.round(leg.km),
       color: settings.routePalette ? settings.routePalette[legs.length % settings.routePalette.length] : journey ? JOURNEY_COLOR : PALETTE[legs.length % PALETTE.length],

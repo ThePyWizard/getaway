@@ -175,14 +175,18 @@ Map tiles from one zoom level look different from the next (Esri switches photo 
 - `js/overlay.js`: 2D layer with stars, halo, labels, plane, captions, title and stats
 - `js/paths.js`: transport modes, road/trail routing, ferry curves, even-spaced ground paths
 - `assets/brand/`: logo (horizontal, stacked, symbol), favicons, app icons (180/192/512 from the 1024 px master) and the web manifest. Brand colours: blue `#1557FF`, navy `#0A1F5C`, white `#FFFFFF`
-- `js/models.js`: the low-poly 3D vehicles, built in code and packed as glTF (no external model files)
+- `js/models.js`: the vehicles built in code (airliner, paper plane, hot-air balloon, camper van, scooter, ferry, hiker), packed as glTF
+- `js/vehicles.js`: the transport picker's catalogue (category, how it travels, model, size)
+- `assets/models/{cars,boats,trains}/`: the CC0 Kenney models used by the picker, each kit with its `Textures/colormap.png` and `License.txt`
+- `assets/vehicles/`: the picker tiles, one 320×240 WebP per vehicle
+- `tools/vehicle-thumbs.html`: dev page that renders those tiles with the app's own lighting (open it on the local server and call `renderThumb(id)`)
 - `js/sample-journey.js`: the itinerary read off Video-33813.mp4
 - `js/exporter.js`: WebCodecs H.264 + mp4-muxer
 - `data/countries.json`: Natural Earth admin-0 boundaries (50 m, plus 10 m for small countries)
 
 ## Credits
 
-Imagery: NASA Blue Marble (via GIBS) at low zoom, and Esri World Imagery (Esri, Maxar, Earthstar Geographics) up close. The **Imagery credit in video** option is on by default; check the providers' terms before you publish. Boundaries: Natural Earth (public domain). Flags: flagcdn.com. Road and trail routes: © OpenStreetMap contributors, via the FOSSGIS routing service (routing.openstreetmap.de), which is a free demo service, so please don't hammer it.
+Imagery: NASA Blue Marble (via GIBS) at low zoom, and Esri World Imagery (Esri, Maxar, Earthstar Geographics) up close. The **Imagery credit in video** option is on by default; check the providers' terms before you publish. Boundaries: Natural Earth (public domain). Flags: flagcdn.com. 3D vehicles: Car Kit, Watercraft Kit and Train Kit by Kenney (www.kenney.nl), CC0; licences in `assets/models/*/License.txt`. Road and trail routes: © OpenStreetMap contributors, via the FOSSGIS routing service (routing.openstreetmap.de), which is a free demo service, so please don't hammer it.
 
 ## "Made with Getaway" end sting
 
@@ -268,7 +272,14 @@ In the Look and Options tabs, each style section is a single row that scrolls si
 
 ## How Journey picks vehicles and roads
 
-- **Transport mode per leg:** each stop stores how you travelled *into* it (`stop.mode`). If you never picked one, the distance decides: over 300 km is a flight, otherwise a car. Change it from the vehicle icon between two stops in the route list.
+- **Transport per leg:** each stop stores how you travelled *into* it (`stop.mode`) and which vehicle (`stop.vehicle`). If you never picked one, the distance decides: over 300 km is a flight, otherwise a car. Change it from the vehicle icon between two stops in the route list.
+- **The transport picker** groups 40 vehicles into Air, Road, Rail, Sea and On foot, each shown as a rendered 3D tile. The category decides how the leg travels:
+  - Air flies the Recap flight arc (airliner, paper plane, hot-air balloon; the balloon stays upright).
+  - Road follows real roads (cars, taxi, police, race car, vans, trucks, ambulance, fire truck, tractor, camper van, scooter).
+  - Rail runs in a straight line between the stations (bullet, commuter, double-decker, metro, diesel, steam, two trams).
+  - Sea uses the curved ferry crossing (ferry, ocean liner, cargo ship, speedboats, sailboats, fishing boat, tug, houseboat, rowing boat, pirate ship).
+  - On foot follows walking trails.
+- **Loading:** only the vehicles a trip uses are downloaded. The built-in vehicle for the mode stands in until a picked one has loaded, and an export waits until every picked model is ready.
 - **Roads:**
   - Car, bus and motorbike legs ask the OpenStreetMap routing service for a real road; hikes ask for a footpath.
   - Ferries are drawn as a curved sea crossing.
