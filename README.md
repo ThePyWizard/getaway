@@ -85,7 +85,11 @@ The **Look** panel (palette icon in the left rail, or the map pill above the pre
   - *Firework:* rays and confetti.
   - *Minimal:* just the ring.
 
-  Every style ends with the marker ring springing in, then gently breathing while the camera stays on the city. Hover a card to play it; clicking one plays it on the first landing.
+  Every style ends with the marker ring springing in, then gently breathing while the camera stays on the city.
+
+  **The cards** are little scenes on your current map, tilted into perspective: a plane glides in along its route with its shadow, touches down, and the effect plays, using the same drawing code as the video.
+  - **Playing them:** the selected card (green live dot) loops by itself while it's on screen. The others play on hover. Clicking a card selects it and plays it on the first landing of your trip.
+  - **Sharpness:** the cards render at your screen's pixel density.
 - **Takeoff and landing:** consecutive flights share one plane. It touches down, stays parked on the city turning toward the next destination, then accelerates from standstill and pitches up gradually into the climb. The first plane of a trip pops up on the runway; the last one settles and shrinks away.
 - **Background:** the space behind the globe.
   - *Auto:* the original look (stars for Recap, dark for Journey).

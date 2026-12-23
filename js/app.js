@@ -830,40 +830,150 @@ function bindBackgrounds() {
 // ---- landing pulse ----
 // cards show each effect on a small tilted map; hover (or tap) plays it, the video uses the same drawLanding()
 let paintPulses = () => {};
-function drawPulseCard(cv, id, dt) {
-  const g = cv.getContext('2d'), W = cv.width, H = cv.height, x = W / 2, y = H * 0.6;
-  const bg = g.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#0d1a2b'); bg.addColorStop(1, '#16324a');
-  g.fillStyle = bg; g.fillRect(0, 0, W, H);
-  const B = [1, 0, 0, 0.5]; // a ground plane seen at an angle
-  g.save(); g.strokeStyle = 'rgba(140,180,230,.12)'; g.lineWidth = 1;
-  for (let i = -6; i <= 6; i++) {
-    g.beginPath(); g.moveTo(x + i * 22 - 80, y - 70); g.lineTo(x + i * 22 + 80, y + 70); g.stroke();
-    g.beginPath(); g.moveTo(0, y + i * 11); g.lineTo(W, y + i * 11); g.stroke();
+// Each card is a tiny scene: the current map tilted into perspective, a plane gliding in with its
+// shadow, touch-down, then the real drawLanding() effect the video uses.
+const PULSE_LOOP = 3.0, TOUCH = 1.05; // seconds per loop, touch-down moment within it
+const pulseGrounds = new Map();
+function pulseGround(W, H, th, style, swatch) {
+  const key = `${W}x${H}|${th.id}|${style}|${swatch ? 1 : 0}`;
+  if (pulseGrounds.has(key)) return pulseGrounds.get(key);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), hz = H * 0.2, sky = forStyle(th.bg, style) || '#060a13';
+  // sky with a faint glow on the horizon
+  const sk = g.createLinearGradient(0, 0, 0, hz + 6);
+  sk.addColorStop(0, sky); sk.addColorStop(1, '#1b2a44');
+  g.fillStyle = sk; g.fillRect(0, 0, W, hz + 6);
+  // ground: rows of the map swatch, squeezed towards the horizon (cheap perspective)
+  if (swatch) {
+    for (let yy = Math.floor(hz); yy < H; yy++) {
+      const t = (yy - hz) / (H - hz), v = Math.pow(t, 0.62), w = W * (0.9 + 1.5 * t);
+      g.drawImage(swatch, 0, Math.min(255, v * 255), 256, 1, (W - w) / 2, yy, w, 1.4);
+    }
+  } else {
+    const gr = g.createLinearGradient(0, hz, 0, H);
+    gr.addColorStop(0, th.base); gr.addColorStop(1, '#0b1626');
+    g.fillStyle = gr; g.fillRect(0, hz, W, H - hz);
   }
-  g.restore();
-  const k = W / 360;
-  g.save();
-  drawLanding(g, id, { x, y, B, dt, k, S: 1, col: firstRouteColor(), seed: 0, ink: '#fff', halo: (a) => `rgba(0,0,0,${a})` });
-  g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 4 * k, 0, Math.PI * 2); g.fill();
-  g.restore();
+  // atmosphere: haze into the distance, vignette at the edges
+  const fog = g.createLinearGradient(0, hz - 2, 0, hz + (H - hz) * 0.55);
+  fog.addColorStop(0, sky); fog.addColorStop(0.08, hexToRgba(sky, 0.85)); fog.addColorStop(1, hexToRgba(sky, 0));
+  g.fillStyle = fog; g.fillRect(0, hz - 2, W, H);
+  const vg = g.createRadialGradient(W / 2, H * 0.62, H * 0.25, W / 2, H * 0.62, H * 0.95);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)');
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  pulseGrounds.set(key, c);
+  return c;
+}
+function hexToRgba(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+}
+const PLANE_PATH = new Path2D('M14 0 L4 -1.6 L-1 -11 L-3.4 -11 L-0.6 -1.6 L-8 -1.4 L-10.4 -5 L-12 -5 L-10.6 0 L-12 5 L-10.4 5 L-8 1.4 L-0.6 1.6 L-3.4 11 L-1 11 L4 1.6 Z');
+function drawPulseCard(cv, id, t, swatch) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, k = W / 240; // effects sized to read on a small card
+  const th = themeOf(state.settings.mapTheme), style = state.settings.style;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(pulseGround(W, H, th, style, swatch), 0, 0);
+  const x = W * 0.54, y = H * 0.64, B = [1, 0, 0, 0.42];
+  const col = firstRouteColor();
+  // whole-scene fade at the loop seam
+  const seam = Math.min(1, t / 0.18, (PULSE_LOOP - t) / 0.3);
+  g.globalAlpha = Math.max(0, seam);
+  // approach: ground track from the upper left, altitude easing to zero at touch-down
+  const u = Math.min(1, t / TOUCH), e = 1 - Math.pow(1 - u, 2.2);
+  const sx = x - W * 0.62, sy = y - H * 0.3;
+  const gx = sx + (x - sx) * e, gy = sy + (y - sy) * e;
+  const alt = H * 0.34 * Math.pow(1 - e, 1.25);
+  const head = Math.atan2((y - sy) * 0.42, x - sx);
+  // route trail behind the plane
+  if (t > 0.02) {
+    g.save(); g.lineCap = 'round';
+    const tr = g.createLinearGradient(sx, sy, gx, gy);
+    tr.addColorStop(0, hexToRgba(col, 0)); tr.addColorStop(1, hexToRgba(col, 0.95));
+    g.strokeStyle = tr; g.lineWidth = 3.2 * k;
+    g.beginPath();
+    for (let i = 0; i <= 24; i++) {
+      const q = (i / 24) * e, qx = sx + (x - sx) * q, qy = sy + (y - sy) * q, qa = H * 0.34 * Math.pow(1 - q, 1.25);
+      i ? g.lineTo(qx, qy - qa) : g.moveTo(qx, qy - qa);
+    }
+    g.stroke(); g.restore();
+  }
+  // the landing effect itself (same code as the video), from touch-down on
+  const dt = t - TOUCH;
+  if (dt > -0.06) {
+    g.save();
+    drawLanding(g, id, { x, y, B, dt, k, S: 1, col, seed: 0, ink: th.ink === 'dark' ? '#111' : '#fff', halo: (a) => `rgba(0,0,0,${a})` });
+    g.restore();
+  }
+  // city dot
+  g.fillStyle = th.ink === 'dark' ? '#111' : '#fff';
+  g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 4 * k;
+  g.beginPath(); g.arc(x, y, 4.2 * k, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
+  // plane + shadow: glides in, flares, settles and fades into the pulse
+  const pa = t < TOUCH ? 1 : Math.max(0, 1 - (t - TOUCH) / 0.28);
+  if (pa > 0) {
+    const sc = k * (1.25 + 0.3 * e) * (t < TOUCH ? 1 : 1 - 0.35 * (1 - pa));
+    g.save(); g.translate(gx + alt * 0.18, gy + 2 * k); g.scale(1, 0.42); g.rotate(head);
+    g.globalAlpha *= pa * (0.18 + 0.32 * e); g.fillStyle = '#000'; g.filter = `blur(${(1.5 + 4 * (1 - e)) * k}px)`;
+    g.scale(sc, sc); g.fill(PLANE_PATH); g.restore();
+    g.save(); g.translate(gx, gy - alt); g.rotate(head - 0.12 * (1 - e)); g.scale(sc, sc * (0.82 + 0.18 * e));
+    g.globalAlpha *= pa;
+    g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 6; g.shadowOffsetY = 2;
+    g.fillStyle = '#fff'; g.fill(PLANE_PATH);
+    g.shadowColor = 'transparent'; g.lineWidth = 1 / sc; g.strokeStyle = 'rgba(0,0,0,.35)'; g.stroke(PLANE_PATH);
+    g.fillStyle = col; g.beginPath(); g.ellipse(-10.5, 0, 1.4, 4.2, 0, 0, Math.PI * 2); g.fill(); // tail fin in the route colour
+    g.restore();
+  }
+  g.globalAlpha = 1;
+  // soft glass sheen across the top
+  const sh = g.createLinearGradient(0, 0, 0, H * 0.45);
+  sh.addColorStop(0, 'rgba(255,255,255,.07)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = sh; g.fillRect(0, 0, W, H * 0.45);
 }
 function bindPulses() {
   const s = state.settings, box = $('pulses');
-  box.innerHTML = LANDING_PULSES.map((p) => `<button class="lcard" data-pulse="${p.id}"><div class="lt"><canvas width="300" height="230"></canvas></div><b>${esc(p.name)}</b><small>${esc(p.blurb)}</small></button>`).join('');
-  const still = (id) => (id === 'minimal' ? 1.2 : id === 'beacon' ? 0.4 : 0.32);
+  box.innerHTML = LANDING_PULSES.map((p) => `<button class="lcard pcard" data-pulse="${p.id}"><div class="lt"><canvas></canvas></div><b>${esc(p.name)}</b><small>${esc(p.blurb)}</small></button>`).join('');
+  // the frame each card rests on: the effect at its most telling moment
+  const still = (id) => TOUCH + (id === 'minimal' ? 1.1 : id === 'beacon' ? 0.45 : id === 'burst' ? 0.42 : 0.34);
   const cards = [...box.querySelectorAll('.lcard')];
+  let swatch = null, swatchKey = '';
+  const fit = (cv) => { // crisp on retina: canvas pixels follow the card's size
+    const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
+    const w = Math.round((r.width || 120) * d), h = Math.round(w * (r.height && r.width ? r.height / r.width : 0.91));
+    if (cv.width !== w || cv.height !== h) { cv.width = Math.max(120, w); cv.height = Math.max(110, h); }
+  };
+  const anims = new Map(); // card → { raf, start }
+  const visible = new Set();
+  const frame = (b, now) => {
+    const a = anims.get(b); if (!a) return;
+    const t = ((now - a.start) / 1000) % PULSE_LOOP;
+    drawPulseCard(b.querySelector('canvas'), b.dataset.pulse, t, swatch);
+    a.raf = requestAnimationFrame((n) => frame(b, n));
+  };
+  const play = (b, from = 0) => {
+    if (anims.has(b) || !visible.has(b)) return;
+    const a = { raf: 0, start: performance.now() - from * 1000 };
+    anims.set(b, a); a.raf = requestAnimationFrame((n) => frame(b, n));
+  };
+  const rest = (b) => {
+    const a = anims.get(b); if (a) { cancelAnimationFrame(a.raf); anims.delete(b); }
+    drawPulseCard(b.querySelector('canvas'), b.dataset.pulse, still(b.dataset.pulse), swatch);
+  };
+  const current = () => (LANDING_PULSES.some((p) => p.id === s.pulse) ? s.pulse : 'shockwave');
+  // only the chosen card loops on its own (and only while on screen); others play on hover
+  const sync = () => cards.forEach((b) => {
+    const live = b.matches(':hover') || (b.dataset.pulse === current() && !document.hidden);
+    if (live && visible.has(b)) play(b); else rest(b);
+  });
+  const io = new IntersectionObserver((ents) => { ents.forEach((en) => (en.isIntersecting ? visible.add(en.target) : visible.delete(en.target))); sync(); });
+  cards.forEach((b) => io.observe(b));
+  document.addEventListener('visibilitychange', sync);
   cards.forEach((b) => {
-    const cv = b.querySelector('canvas'), id = b.dataset.pulse;
-    let raf = 0, t0 = 0;
-    const loop = (now) => { if (!t0) t0 = now; drawPulseCard(cv, id, (((now - t0) / 1000) % 2.1) - 0.15); raf = requestAnimationFrame(loop); };
-    const play = () => { cancelAnimationFrame(raf); t0 = 0; raf = requestAnimationFrame(loop); };
-    const stop = () => { cancelAnimationFrame(raf); drawPulseCard(cv, id, still(id)); };
-    b.addEventListener('mouseenter', play);
-    b.addEventListener('mouseleave', stop);
+    const id = b.dataset.pulse;
+    b.addEventListener('mouseenter', () => { rest(b); play(b); });
+    b.addEventListener('mouseleave', () => (id === current() ? null : rest(b)));
     b.addEventListener('click', () => {
       s.pulse = id; paintPulses(); store.save();
-      play(); setTimeout(stop, 2100);
       // show it for real on the first landing
       if (ready() && state.tl.legs.length) {
         const leg = state.tl.legs[0];
@@ -875,10 +985,22 @@ function bindPulses() {
     });
   });
   paintPulses = () => {
-    const cur = LANDING_PULSES.some((p) => p.id === s.pulse) ? s.pulse : 'shockwave';
-    cards.forEach((b) => { b.classList.toggle('on', b.dataset.pulse === cur); drawPulseCard(b.querySelector('canvas'), b.dataset.pulse, still(b.dataset.pulse)); });
+    const cur = current(), th = themeOf(s.mapTheme), key = `${th.id}|${s.style}`;
+    cards.forEach((b) => { b.classList.toggle('on', b.dataset.pulse === cur); fit(b.querySelector('canvas')); });
     $('pulseName').textContent = (LANDING_PULSES.find((p) => p.id === cur) || LANDING_PULSES[0]).name;
+    cards.forEach((b) => { const a = anims.get(b); if (a) { cancelAnimationFrame(a.raf); anims.delete(b); } });
+    sync();
+    if (swatchKey !== key) {
+      swatchKey = key; swatch = null;
+      mapSwatch(th, { style: s.style }).then((url) => {
+        const im = new Image();
+        im.onload = () => { if (swatchKey === key) { swatch = im; cards.forEach((b) => { if (!anims.has(b)) rest(b); }); } };
+        im.src = url;
+      }).catch(() => {});
+    }
   };
+  // the panel may be hidden at start (0-size cards): size the canvases once it's shown
+  new ResizeObserver(() => paintPulses()).observe(box);
   paintPulses();
 }
 
