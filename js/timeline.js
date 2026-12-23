@@ -51,6 +51,7 @@ export const TJ = {
   statsHold: 2.8,
 };
 import { STING_SECONDS } from './sting.js';
+import { titleAnimFor } from './titles.js';
 export const JOURNEY_COLOR = '#3D8BF7';
 
 // ---- intros & outros ----
@@ -79,6 +80,16 @@ const INTRO_TIME = {
   fade: { len: 3.0, title: [0.5, 1.75] },
   quick: { len: 0.9, title: null },
 };
+
+// when the opening title is on screen. "Match intro" keeps each intro's own title; a title
+// picked on its own gets at least 1.5 s, and also plays with "Straight in" (over the first take-off).
+function titleWindow(intro, anim) {
+  const own = intro === 'classic' ? [T.titleIn, T.titleOut] : INTRO_TIME[intro].title;
+  const picked = anim && anim !== 'auto';
+  const win = own || (picked ? [0.2, 1.7] : null);
+  if (!win) return { titleIn: -1, titleOut: -1, titleAnim: titleAnimFor(anim, intro) };
+  return { titleIn: win[0], titleOut: picked ? Math.max(win[1], win[0] + 1.5) : win[1], titleAnim: titleAnimFor(anim, intro) };
+}
 
 export const FOVY_DEG = 50; // vertical FOV in portrait
 
@@ -330,8 +341,7 @@ export function buildTimeline(trip, settings, countryByIso) {
     W, H, fovy, speed, places, stopPlace, legs, segs, stats, overview, style: journey ? 'journey' : 'recap', T: TT,
     lastArrival, outroStart, statsStart, duration, title: trip.title || '',
     intro, outro, introLen, outroMove, stingStart,
-    titleIn: intro === 'classic' ? T.titleIn : INTRO_TIME[intro].title?.[0] ?? -1,
-    titleOut: intro === 'classic' ? T.titleOut : INTRO_TIME[intro].title?.[1] ?? -1,
+    ...titleWindow(intro, settings.titleAnim),
   };
   buildCameraTrack(tl);
   return tl;

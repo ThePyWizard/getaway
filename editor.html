@@ -181,11 +181,8 @@
         <input id="title" class="opt-input" maxlength="40" placeholder="Travel recap 2026" />
       </div>
       <div class="opt">
-        <label class="opt-lbl">Animation style</label>
-        <div class="styles" id="styles">
-          <button data-style="recap"><i class="sw-recap"></i><b>Recap</b><small>Colourful flight arcs, every hop is a flight</small></button>
-          <button data-style="journey"><i class="sw-journey"></i><b>Journey</b><small>Roads, ferries &amp; hikes with vehicles</small></button>
-        </div>
+        <label class="opt-lbl">Title animation <small id="titleAnimName"></small></label>
+        <div class="motions titles hscroll" id="titleAnims"></div>
       </div>
       <div class="opt">
         <label class="opt-lbl">Intro <small id="introName"></small></label>
@@ -249,6 +246,11 @@
 
     <button class="icon-btn float expand" id="expandBtn" title="Show panel" hidden><svg><use href="#i-sidebar"/></svg></button>
     <div class="topleft">
+      <div class="style-switch" id="styleSwitch" role="radiogroup" aria-label="Animation style">
+        <span class="ss-knob"></span>
+        <button data-style="recap" role="radio" title="Recap: colourful flight arcs, every hop is a flight"><svg viewBox="0 0 24 24"><path d="M3.5 17.5C7 6 17 6 20.5 17.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="2.6 3.2"/><circle cx="3.5" cy="17.5" r="2" fill="currentColor"/><circle cx="20.5" cy="17.5" r="2" fill="currentColor"/></svg><span>Recap</span></button>
+        <button data-style="journey" role="radio" title="Journey: roads, ferries &amp; hikes with vehicles"><svg viewBox="0 0 24 24"><path d="M5 20.5c0-5 14-4 14-9S9 7.5 9 3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="5" cy="20.5" r="2" fill="currentColor"/><circle cx="9" cy="3.5" r="2" fill="currentColor"/></svg><span>Journey</span></button>
+      </div>
       <button class="pill dark map-pill" id="themePill" title="Change map style"><span class="pill-globe"><img id="themePillGlobe" alt="" /></span><span id="themePillName">Satellite</span><svg class="pill-caret"><use href="#i-chev"/></svg></button>
     </div>
 

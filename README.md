@@ -121,7 +121,7 @@ Themes are defined in `js/themes.js`; adding one is a single entry (tile URL, ma
 
 ## Two animation styles
 
-Pick one under **Options → Animation style**.
+Switch with the **Recap | Journey** toggle at the top left of the preview, next to the map button.
 
 - **Recap**: every hop is a flight on a colourful arc, with a stats screen at the end. Matches `around-the-world-…mp4`.
 - **Journey**: each leg has its own transport (✈️ flight, 🚗 car, 🚐 bus/van, 🛵 motorbike, ⛴️ ferry, 🥾 hike). Click the icon between two places to change it. Car, bus, motorbike and hike legs follow real roads and trails from the free OpenStreetMap routing service (routing.openstreetmap.de); routes are fetched in the background and saved with the trip. Ferries draw a smooth curve over the water. Flights move exactly as in Recap: the same arc, pacing, camera, ground shadow and short-hop push-in. Matches `Video-33813.mp4`; the ··· menu has *Load sample: Philippines journey*, a 99-stop recreation of that video.
@@ -218,6 +218,15 @@ Matched to how the reference films Johor Bahru → Singapore (18 km), in Recap s
 
 Options → **Vehicle outline** draws a black edge around the 3D plane, car, bus and other vehicles (Cesium's model silhouette), so the white plane stays visible on light maps. Picking a map turns it on for light maps (Paper, Atlas, Vintage, Terrain, Ocean) and off for dark ones. You can switch it either way afterwards. The edge is about 1.6 px at 1080p and keeps the same proportion in previews and exports.
 
+## Title animations
+
+**Options → Title animation** picks how the opening title appears, separately from the intro. Each one works in both Recap and Journey and over any map: white type, a soft shadow and the video's accent colour.
+- **Match intro** (default): each intro plays its own title, as before.
+- **The others:** Swipe, Letters rise, Reveal, Departures (an airport split-flap board), Passport stamp, Flight path (a small plane draws the title in), Cinematic, Glow, Zoom through, Lower third and Elegant.
+- **The cards** play the real animation with your own title over the current map: hover to play, click to choose and watch it on the video.
+- **Timing:** a title picked on its own stays at least 1.5 s, and also plays with the "Straight in" intro.
+- **Code:** `js/titles.js` (`TITLE_ANIMS`, `drawTitleAnim()`), shared by the video and the cards.
+
 ## Changing a stop's place
 
 Click a stop in the Route tab (or its ⇄ button on hover) to open a card beside it with a search.
@@ -228,7 +237,7 @@ Click a stop in the Route tab (or its ⇄ button on hover) to open a card beside
 
 ## Sideways style strips
 
-In the Look and Options tabs, each style section is a single row that scrolls sideways: Background, Line style, Landing pulse, City labels, Intro and Outro. The panel stays short however many styles are added.
+In the Look and Options tabs, each style section is a single row that scrolls sideways: Background, Line style, Landing pulse, City labels, Title animation, Intro and Outro. The panel stays short however many styles are added.
 - **Scrolling:** swipe or trackpad, or the ‹ › arrow buttons that appear while there's more to see. The edge fades where more cards wait.
 - **The selected card** is scrolled into view automatically.
 - **To add a style**, add it to its list in `themes.js` / `backgrounds.js` / `timeline.js`, and the strip grows.

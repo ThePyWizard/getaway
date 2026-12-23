@@ -13,10 +13,11 @@ import { getProject, saveProject, addRender } from './projects.js';
 import { SAMPLE_TRIP } from './sample-recap.js';
 import { MAP_THEMES, themeOf, themeThumb, forStyle, ROUTE_PALETTES, ROUTE_SOLIDS, routePalette, LINE_STYLES, LABEL_STYLES, LABEL_FONTS, LABEL_DEFAULTS, LANDING_PULSES } from './themes.js';
 import { drawLanding } from './overlay.js';
+import { TITLE_ANIMS, drawTitleAnim, titleAnimFor } from './titles.js';
 const DEFAULT_SETTINGS = {
   speed: 1, fps: 30, format: '1080x1920',
   showTitle: true, showDistance: true, showCountry: true, showStats: true, models3d: true,
-  attribution: true, madeWith: true, watermark: '', style: 'recap', intro: 'classic', outro: 'classic',
+  attribution: true, madeWith: true, watermark: '', style: 'recap', intro: 'classic', outro: 'classic', titleAnim: 'auto',
   mapTheme: 'satellite', routeColor: 'auto', lineWidth: 1, highlight: true, lineStyle: 'line', labels: null, background: 'auto', pulse: 'shockwave',
 };
 const FORMATS = { '1080x1920': 'Story', '1080x1350': 'Feed', '1080x1080': 'Square', '1920x1080': 'Wide' };
@@ -869,7 +870,7 @@ function bindLook() {
     s.mapTheme = id;
     // a light map gets the vehicle outline (the white plane disappears on it); dark maps don't need it
     s.vehicleOutline = isLightTheme(s.mapTheme); $('vehicleOutline').checked = s.vehicleOutline; scene.setVehicleOutline(s.vehicleOutline);
-    markTheme(); applyLook(); store.save(); paintLineStyles(); paintLabels(); paintBackgrounds(); paintPulses();
+    markTheme(); applyLook(); store.save(); paintLineStyles(); paintLabels(); paintBackgrounds(); paintPulses(); paintTitleCards();
     if (ready()) { setPlaying(false); seek(state.t); } else drawFrame(state.t, 0);
   };
   grid.addEventListener('click', (e) => {
@@ -1365,7 +1366,7 @@ function bindMotions() {
       b.addEventListener('mouseenter', () => { t0 = 0; raf = requestAnimationFrame(loop); });
       b.addEventListener('mouseleave', () => { cancelAnimationFrame(raf); drawMotion(cv, kind, b.dataset.m, still); });
       b.addEventListener('click', () => {
-        s[kind] = b.dataset.m; mark();
+        s[kind] = b.dataset.m; mark(); if (kind === 'intro') paintTitleCards();
         if (b.dataset.m === 'fade') document.fonts.load('700 58px "Playfair Display"').catch(() => {});
         rebuild();
         if (!ready()) return;
@@ -1379,11 +1380,82 @@ function bindMotions() {
   }
 }
 
+// ================= TITLE ANIMATION CARDS =================
+// Each card plays the real title animation with the trip's own title, over the current map.
+let paintTitleCards = () => {};
+function bindTitles() {
+  const s = state.settings, box = $('titleAnims');
+  box.innerHTML = TITLE_ANIMS.map((a) => `<button class="lcard tcard" data-ta="${a.id}"><div class="lt"><canvas></canvas></div><b>${esc(a.name)}</b><small>${esc(a.blurb)}</small></button>`).join('');
+  const cards = [...box.querySelectorAll('.lcard')];
+  const LOOP = 3.2, TIN = 0.25, TOUT = 2.1;
+  let bg = null, bgKey = '';
+  const current = () => (TITLE_ANIMS.some((a) => a.id === s.titleAnim) ? s.titleAnim : 'auto');
+  const draw = (b, t) => {
+    const cv = b.querySelector('canvas'), r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
+    const w = Math.max(120, Math.round((r.width || 118) * d)), h = Math.max(110, Math.round((r.height || 107) * d));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const g = cv.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    // backdrop: the current map, dimmed like a video frame
+    if (bg) { const sc = Math.max(w / bg.width, h / bg.height); g.drawImage(bg, (w - bg.width * sc) / 2, (h - bg.height * sc) / 2, bg.width * sc, bg.height * sc); }
+    else { g.fillStyle = themeOf(s.mapTheme).base; g.fillRect(0, 0, w, h); }
+    const vg = g.createLinearGradient(0, 0, 0, h); vg.addColorStop(0, 'rgba(0,0,0,.35)'); vg.addColorStop(0.5, 'rgba(0,0,0,.15)'); vg.addColorStop(1, 'rgba(0,0,0,.45)');
+    g.fillStyle = vg; g.fillRect(0, 0, w, h);
+    // draw at video scale on a virtual 1080-wide frame, scaled down, so type sits as in the video
+    const VW = 640, VH = VW * h / w, z = w / VW;
+    g.save(); g.scale(z, z);
+    const tl = state.tl, id = titleAnimFor(b.dataset.ta, s.intro);
+    const title = (state.trip.title || '').trim() || 'Summer Trip';
+    const stats = tl?.stats?.places ? tl.stats : { places: 8, countries: 4, km: 12480 };
+    drawTitleAnim(g, id, t, { W: VW, H: VH, k: 1.25, title, stats, accent: accentColor(), tin: TIN, tout: TOUT });
+    g.restore();
+  };
+  const rest = (b) => draw(b, TIN + 1.2);
+  const anims = new Map();
+  const play = (b) => {
+    if (anims.has(b)) return;
+    const a = { raf: 0, start: performance.now() };
+    const frame = (now) => { draw(b, ((now - a.start) / 1000) % LOOP); a.raf = requestAnimationFrame(frame); };
+    anims.set(b, a); a.raf = requestAnimationFrame(frame);
+  };
+  const stop = (b) => { const a = anims.get(b); if (a) { cancelAnimationFrame(a.raf); anims.delete(b); } rest(b); };
+  cards.forEach((b) => {
+    b.addEventListener('mouseenter', () => { stop(b); play(b); });
+    b.addEventListener('mouseleave', () => stop(b));
+    b.addEventListener('click', () => {
+      s.titleAnim = b.dataset.ta; paintTitleCards(); store.save();
+      if (titleAnimFor(s.titleAnim, s.intro) === 'elegant') document.fonts.load('700 58px "Playfair Display"').catch(() => {});
+      if (!s.showTitle) { s.showTitle = true; $('showTitle').checked = true; toast('Opening title turned on'); }
+      rebuild();
+      if (!ready()) return;
+      overlay.reset(); setPlaying(false); seek(Math.max(0, state.tl.titleIn - 0.15)); setPlaying(true);
+      const until = state.tl.titleOut + 0.9;
+      const halt = () => { if (!state.playing) return; if (state.t >= until) setPlaying(false); else requestAnimationFrame(halt); };
+      requestAnimationFrame(halt);
+    });
+  });
+  paintTitleCards = () => {
+    const cur = current();
+    cards.forEach((b) => b.classList.toggle('on', b.dataset.ta === cur));
+    const a = TITLE_ANIMS.find((x) => x.id === cur);
+    $('titleAnimName').textContent = cur === 'auto' ? `Match intro · ${TITLE_ANIMS.find((x) => x.id === titleAnimFor('auto', s.intro)).name}` : a.name;
+    const th = themeOf(s.mapTheme), key = `${th.id}|${s.style}`;
+    if (key !== bgKey) {
+      bgKey = key; bg = null;
+      mapSwatch(th, { style: s.style }).then((url) => { const im = new Image(); im.onload = () => { if (bgKey === key) { bg = im; cards.forEach((b) => anims.has(b) || rest(b)); } }; im.src = url; }).catch(() => {});
+    }
+    cards.forEach((b) => anims.has(b) || rest(b));
+  };
+  new ResizeObserver(() => paintTitleCards()).observe(box);
+  paintTitleCards();
+}
+
 function bindOptions() {
   const s = state.settings;
   bindMotions();
+  bindTitles();
   $('title').value = state.trip.title || '';
-  $('title').addEventListener('input', (e) => { state.trip.title = e.target.value; setPlaying(false); state.t = 1.6; scheduleRebuild(); });
+  $('title').addEventListener('input', (e) => { state.trip.title = e.target.value; setPlaying(false); state.t = 1.6; scheduleRebuild(); paintTitleCards(); });
   const speed = $('speed');
   speed.value = s.speed; setRangeFill(speed);
   const lbl = () => ($('speedVal').textContent = (s.speed < 0.8 ? 'Scenic' : s.speed > 1.3 ? 'Express' : 'Cruise') + ` · ${(+s.speed).toFixed(2)}×`);
@@ -1407,7 +1479,7 @@ function bindOptions() {
   }
   $('watermark').value = s.watermark;
   $('watermark').addEventListener('input', (e) => { s.watermark = e.target.value; store.save(); if (ready()) { setPlaying(false); seek(state.tl.statsStart + 1); } else drawFrame(state.t, 0); });
-  document.querySelectorAll('#styles button').forEach((b) => {
+  document.querySelectorAll('[data-style]').forEach((b) => {
     b.classList.toggle('on', b.dataset.style === s.style);
     b.addEventListener('click', () => setStyle(b.dataset.style));
   });
@@ -1416,11 +1488,25 @@ function bindOptions() {
     b.addEventListener('click', () => setFormat(b.dataset.format));
   });
 }
+// the blue knob slides under whichever style is on
+function bindStyleSwitch() {
+  const sw = $('styleSwitch'), knob = sw.querySelector('.ss-knob');
+  const place = () => {
+    const on = sw.querySelector('button.on') || sw.querySelector('button');
+    if (!on.offsetWidth) return;
+    knob.style.setProperty('--kw', on.offsetWidth + 'px');
+    knob.style.setProperty('--kx', (on.offsetLeft - knob.offsetLeft) + 'px');
+    sw.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b === on));
+  };
+  new MutationObserver(place).observe(sw, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  new ResizeObserver(place).observe(sw);
+  place();
+}
 function setStyle(st) {
   state.settings.style = st;
-  document.querySelectorAll('#styles button').forEach((x) => x.classList.toggle('on', x.dataset.style === st));
+  document.querySelectorAll('[data-style]').forEach((x) => x.classList.toggle('on', x.dataset.style === st));
   $('routeColorName').textContent = routeColorLabel(state.settings.routeColor);
-  paintLineStyles(); paintLabels(); paintPulses(); repaintThemeDock(); paintPillGlobe(); paintThemeCards(); paintBackgrounds();
+  paintLineStyles(); paintLabels(); paintPulses(); repaintThemeDock(); paintPillGlobe(); paintThemeCards(); paintBackgrounds(); paintTitleCards();
   overlay.reset(); rebuild(); setPlaying(false); seek(ready() ? state.tl.legs[0]?.t1 ?? 1.6 : 1.6);
   toast(st === 'journey' ? 'Journey style: roads, ferries & vehicles' : 'Recap style: colourful flight arcs');
 }
@@ -1503,14 +1589,14 @@ function loadJourneySample() {
   state.trip = journeySample();
   state.settings.style = 'journey'; state.settings.showTitle = false;
   $('showTitle').checked = false;
-  document.querySelectorAll('#styles button').forEach((x) => x.classList.toggle('on', x.dataset.style === 'journey'));
+  document.querySelectorAll('[data-style]').forEach((x) => x.classList.toggle('on', x.dataset.style === 'journey'));
   $('title').value = ''; $('tripName').value = 'Philippines & beyond';
   showPane('route'); rebuild(); seek(0); overlay.reset(); setPlaying(true);
   toast(`Journey sample loaded: ${state.trip.stops.length} stops. Roads load in the background`);
 }
 function loadSample() {
   state.settings.style = 'recap';
-  document.querySelectorAll('#styles button').forEach((x) => x.classList.toggle('on', x.dataset.style === 'recap'));
+  document.querySelectorAll('[data-style]').forEach((x) => x.classList.toggle('on', x.dataset.style === 'recap'));
   state.trip = structuredClone(SAMPLE_TRIP);
   $('title').value = state.trip.title; $('tripName').value = state.trip.title;
   showPane('route'); rebuild(); seek(0); overlay.reset(); setPlaying(true);
@@ -1643,6 +1729,7 @@ async function boot() {
   applyFormat();
   bindOptions(); bindLook(); bindChrome(); bindScrub(); setupSearch();
   bindStrips();
+  bindStyleSwitch();
   await document.fonts.load('700 40px Inter');
   rebuild();
   if (ready()) seek(1.6);

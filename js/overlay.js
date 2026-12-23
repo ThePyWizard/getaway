@@ -3,6 +3,7 @@
 import { arcPoint, legState, activeLeg } from './timeline.js';
 import { MODES } from './paths.js';
 import { drawSting } from './sting.js';
+import { drawTitleAnim } from './titles.js';
 import { clamp, clamp01, lerp, smooth, easeOutCubic, easeInCubic, easeOutBack, R_M } from './geo.js';
 
 import { LABEL_FONTS, LABEL_DEFAULTS } from './themes.js';
@@ -887,139 +888,10 @@ export class Overlay {
   }
 
   drawTitle(ctx, t, tl, k) {
-    const tin = tl.titleIn ?? 0.95, tout = tl.titleOut ?? 2.15;
-    if (tin < 0 || t < tin || t > tout + 0.8) return;
-    const style = tl.intro || 'classic';
-    if (style === 'spin') return this.titleTypeOn(ctx, t, tl, k, tin, tout);
-    if (style === 'dive') return this.titleZoom(ctx, t, tl, k, tin, tout);
-    if (style === 'drone') return this.titleLowerThird(ctx, t, tl, k, tin, tout);
-    if (style === 'fade') return this.titleElegant(ctx, t, tl, k, tin, tout);
-    const W = this.W, H = this.H;
-    const size = 50 * k;
-    const p = easeOutCubic((t - tin) / 0.52);
-    const q = easeInCubic((t - tout) / 0.42);
-    const x = W / 2 + (1 - p) * W * 0.78 - q * W * 0.85;
-    const y = H * 0.477;
-    const blur = (1 - p) * 16 * k + q * 18 * k;
-    const alpha = smooth(p * 1.8) * (1 - smooth((q - 0.3) / 0.7));
-    const sx = (0.55 + 0.45 * p) * (1 + q * 0.55);
-    const skew = -(1 - p) * 0.22 + q * 0.12;
-    if (alpha <= 0.003) return;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(x, y);
-    ctx.transform(sx, skew, 0, 1 + q * 0.35, 0, 0);
-    if (blur > 0.3) ctx.filter = `blur(${blur}px)`;
-    ctx.font = `700 ${size}px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0,0,0,0.55)';
-    ctx.shadowBlur = 14 * k;
-    ctx.fillStyle = 'rgba(255,255,255,0.96)';
-    ctx.fillText(tl.title, 0, 0);
-    ctx.restore();
-  }
-
-  // letters rise in one after another, then the whole line drifts up and fades
-  titleTypeOn(ctx, t, tl, k, tin, tout) {
-    const W = this.W, H = this.H, size = 54 * k, text = tl.title;
-    const out = smooth((t - tout) / 0.5);
-    if (out >= 1) return;
-    ctx.save();
-    ctx.font = `800 ${size}px ${FONT}`;
-    ctx.textBaseline = 'middle';
-    const chars = [...text];
-    const total = ctx.measureText(text).width;
-    let x = W / 2 - total / 2, acc = '';
-    const y = H * 0.46 - out * 30 * k;
-    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 14 * k;
-    for (let i = 0; i < chars.length; i++) {
-      const a = easeOutCubic((t - tin - i * 0.045) / 0.35);
-      const px = W / 2 - total / 2 + ctx.measureText(acc).width;
-      acc += chars[i];
-      if (a <= 0) continue;
-      ctx.globalAlpha = a * (1 - out);
-      ctx.fillStyle = '#fff';
-      ctx.fillText(chars[i], px, y + (1 - a) * 22 * k);
-    }
-    // a short accent bar grows under the title
-    const bar = easeOutCubic((t - tin - 0.3) / 0.6);
-    ctx.globalAlpha = (1 - out) * bar; ctx.shadowBlur = 0;
-    ctx.fillStyle = this.accent || '#1557FF';
-    ctx.fillRect(W / 2 - 40 * k * bar, y + size * 0.72, 80 * k * bar, 5 * k);
-    ctx.restore();
-  }
-
-  // giant, widely-spaced title that tightens as it lands, then flies past the camera
-  titleZoom(ctx, t, tl, k, tin, tout) {
-    const W = this.W, H = this.H;
-    const p = easeOutCubic((t - tin) / 0.9), q = easeInCubic((t - tout) / 0.5);
-    const a = smooth(p * 1.6) * (1 - q);
-    if (a <= 0.003) return;
-    ctx.save();
-    ctx.globalAlpha = a;
-    ctx.translate(W / 2, H * 0.47);
-    const sc = (1.9 - 0.9 * p) * (1 + q * 2.2);
-    ctx.scale(sc, sc);
-    if (q > 0.02) ctx.filter = `blur(${q * 10 * k}px)`;
-    ctx.font = `900 ${46 * k}px ${FONT}`;
-    ctx.letterSpacing = `${(0.5 - 0.38 * p) * 46 * k}px`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 18 * k;
-    ctx.fillStyle = '#fff';
-    ctx.fillText(tl.title.toLocaleUpperCase(), 0, 0);
-    ctx.restore();
-  }
-
-  // broadcast-style lower third: accent bar, title, and a line of trip facts
-  titleLowerThird(ctx, t, tl, k, tin, tout) {
-    const W = this.W, H = this.H;
-    const p = easeOutCubic((t - tin) / 0.6), q = easeInCubic((t - tout) / 0.45);
-    if (p <= 0 || q >= 1) return;
-    const x0 = 64 * k, y = H * 0.8;
-    ctx.save();
-    ctx.globalAlpha = 1 - q;
-    const facts = `${tl.stats.places} places · ${tl.stats.countries} ${tl.stats.countries === 1 ? 'country' : 'countries'} · ${Math.round(tl.stats.km).toLocaleString('en-US')} km`;
-    ctx.fillStyle = this.accent || '#1557FF';
-    const barH = 96 * k * p;
-    ctx.fillRect(x0 - q * 40 * k, y - barH / 2, 7 * k, barH);
-    ctx.beginPath(); ctx.rect(x0 + 14 * k, y - 70 * k, W, 140 * k); ctx.clip();
-    ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 12 * k;
-    ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff';
-    ctx.font = `800 ${52 * k}px ${FONT}`;
-    ctx.fillText(tl.title, x0 + 26 * k - (1 - p) * 260 * k - q * 60 * k, y + 6 * k);
-    const p2 = easeOutCubic((t - tin - 0.25) / 0.6);
-    ctx.globalAlpha = (1 - q) * p2 * 0.9;
-    ctx.font = `600 ${22 * k}px ${FONT}`;
-    ctx.fillText(facts, x0 + 28 * k - (1 - p2) * 200 * k - q * 60 * k, y + 42 * k);
-    ctx.restore();
-  }
-
-  // serif title between two thin rules, fading gently
-  titleElegant(ctx, t, tl, k, tin, tout) {
-    const W = this.W, H = this.H;
-    const a = smooth((t - tin) / 0.7) * (1 - smooth((t - tout) / 0.7));
-    if (a <= 0.003) return;
-    ctx.save();
-    ctx.globalAlpha = a;
-    const y = H * 0.465;
-    ctx.font = `700 ${58 * k}px "Playfair Display", Georgia, serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 16 * k;
-    ctx.fillStyle = '#fff';
-    ctx.fillText(tl.title, W / 2, y);
-    const tw = ctx.measureText(tl.title).width;
-    const grow = easeOutCubic((t - tin - 0.2) / 0.9);
-    ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(255,255,255,0.8)';
-    const L = 70 * k * grow, gap = 26 * k;
-    ctx.fillRect(W / 2 - tw / 2 - gap - L, y, L, 1.6 * k);
-    ctx.fillRect(W / 2 + tw / 2 + gap, y, L, 1.6 * k);
-    ctx.font = `600 ${17 * k}px ${FONT}`;
-    ctx.letterSpacing = `${5 * k}px`;
-    ctx.globalAlpha = a * 0.8 * grow;
-    const sub = `${tl.stats.countries} ${tl.stats.countries === 1 ? 'COUNTRY' : 'COUNTRIES'} · ${tl.stats.places} PLACES`;
-    ctx.fillText(sub, W / 2 + 2.5 * k, y + 58 * k);
-    ctx.restore();
+    drawTitleAnim(ctx, tl.titleAnim || 'swipe', t, {
+      W: this.W, H: this.H, k, title: tl.title, stats: tl.stats, accent: this.accent || '#1557FF',
+      tin: tl.titleIn ?? 0.95, tout: tl.titleOut ?? 2.15,
+    });
   }
 
   // outro "fade": end card on black
