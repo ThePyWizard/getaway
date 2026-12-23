@@ -148,6 +148,7 @@ export const LABEL_DEFAULTS = { style: 'auto', font: 'inter', size: 1, flag: tru
 // Landing pulse: what happens on the map when a plane / vehicle arrives (overlay.js drawLanding).
 export const LANDING_PULSES = [
   { id: 'shockwave', name: 'Shockwave', blurb: 'Flash, two ground waves and sparks' },
+  { id: 'wave', name: 'Single wave', blurb: 'One clean shockwave rolling out' },
   { id: 'ripple', name: 'Ripple', blurb: 'Soft rings like a drop in water' },
   { id: 'beacon', name: 'Beacon', blurb: 'A beam of light shoots skyward' },
   { id: 'burst', name: 'Firework', blurb: 'Rays and confetti burst outward' },

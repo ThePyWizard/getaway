@@ -1067,7 +1067,7 @@ function bindPulses() {
   const s = state.settings, box = $('pulses');
   box.innerHTML = LANDING_PULSES.map((p) => `<button class="lcard pcard" data-pulse="${p.id}"><div class="lt"><canvas></canvas></div><b>${esc(p.name)}</b><small>${esc(p.blurb)}</small></button>`).join('');
   // the frame each card rests on: the effect at its most telling moment
-  const still = (id) => TOUCH + (id === 'minimal' ? 1.1 : id === 'beacon' ? 0.45 : id === 'burst' ? 0.42 : 0.34);
+  const still = (id) => TOUCH + (id === 'minimal' ? 1.1 : id === 'beacon' ? 0.45 : id === 'burst' ? 0.42 : id === 'wave' ? 0.4 : 0.34);
   const cards = [...box.querySelectorAll('.lcard')];
   let swatch = null, swatchKey = '';
   const fit = (cv) => { // crisp on retina: canvas pixels follow the card's size

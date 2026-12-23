@@ -64,6 +64,25 @@ export function drawLanding(ctx, kind, o) {
     }
   }
 
+  if (kind === 'wave') { // the shockwave pared down: impact flash + one clean wave, no sparks
+    if (dt > -0.05 && dt < 0.5) {
+      const f = clamp01((dt + 0.05) / 0.55), a = Math.sin(Math.min(1, f * 2.2) * Math.PI) * (1 - f) * 1.4;
+      const rr = (24 + 60 * easeOutCubic(f)) * k * S;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rr);
+      g.addColorStop(0, `rgba(255,255,255,${clamp01(0.85 * a)})`); g.addColorStop(0.25, hexA(col, 0.5 * a)); g.addColorStop(1, hexA(col, 0));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill();
+    }
+    const u = dt / 1.15;
+    if (u > 0 && u < 1) {
+      const a = Math.pow(1 - u, 1.5);
+      groundPath(ctx, B, x, y, (14 + 160 * (1 - Math.pow(1 - u, 3.2))) * k * S);
+      ctx.lineWidth = Math.max(0.6, 4.4 * (1 - u * 0.75)) * k;
+      ctx.strokeStyle = hexA(col, 0.95 * a); ctx.shadowColor = hexA(col, 0.8 * a); ctx.shadowBlur = 14 * k;
+      ctx.stroke(); ctx.shadowBlur = 0;
+      ctx.fillStyle = hexA(col, 0.1 * a); ctx.fill();
+    }
+  }
+
   if (kind === 'ripple') { // gentle rings in the ink colour, like a drop in still water
     for (let j = 0; j < 4; j++) {
       const u = (dt - j * 0.2) / 1.25; if (u <= 0 || u >= 1) continue;
