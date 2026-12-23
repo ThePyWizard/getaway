@@ -217,6 +217,14 @@ Matched to how the reference films Johor Bahru → Singapore (18 km), in Recap s
 
 Options → **Vehicle outline** draws a black edge around the 3D plane, car, bus and other vehicles (Cesium's model silhouette), so the white plane stays visible on light maps. Picking a map turns it on for light maps (Paper, Atlas, Vintage, Terrain, Ocean) and off for dark ones. You can switch it either way afterwards. The edge is about 1.6 px at 1080p and keeps the same proportion in previews and exports.
 
+## Changing a stop's place
+
+Click a stop in the Route tab (or its ⇄ button on hover) to open a card beside it with a search.
+- **Picking a result** moves that stop to the new place. Its position in the trip stays the same, and the preview jumps to the new arrival.
+- **Roads** to and from the stop are fetched again.
+- **Transport:** in Journey, a transport you chose yourself is kept; an automatic one follows the new distance.
+- **Closing:** Esc or a click outside closes the card. It stays open while the list refreshes in the background.
+
 ## Sideways style strips
 
 In the Look and Options tabs, each style section is a single row that scrolls sideways: Background, Line style, Landing pulse, City labels, Intro and Outro. The panel stays short however many styles are added.

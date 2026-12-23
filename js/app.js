@@ -325,6 +325,7 @@ function renderRoute() {
       </div>
       <span class="stop-time">${ready() ? mmss(arrivalTime(i)) : ''}</span>
       <span class="stop-tools">
+        <button data-a="swap" title="Change place"><svg viewBox="0 0 24 24"><use href="#i-swap"/></svg></button>
         <button data-a="up" title="Move up"><svg viewBox="0 0 24 24" style="transform:rotate(90deg)"><use href="#i-chev"/></svg></button>
         <button data-a="down" title="Move down"><svg viewBox="0 0 24 24" style="transform:rotate(-90deg)"><use href="#i-chev"/></svg></button>
         <button data-a="del" class="del" title="Remove"><svg viewBox="0 0 24 24"><use href="#i-trash"/></svg></button>
@@ -351,11 +352,13 @@ function renderRoute() {
     input.addEventListener('change', () => { s.name = input.value.trim() || s.name; scheduleRebuild(); });
     input.addEventListener('keydown', (e) => e.key === 'Enter' && input.blur());
     li.querySelector('.stop-chip').addEventListener('click', (e) => {
-      if (e.target === input || !ready()) return;
-      setPlaying(false); seek(i === 0 ? 1.6 : arrivalTime(i) + 0.05);
+      if (e.target === input) return;
+      if (ready()) { setPlaying(false); seek(i === 0 ? 1.6 : arrivalTime(i) + 0.05); }
+      openPlaceMenu(li, i);
     });
-    li.querySelectorAll('.stop-tools button').forEach((b) => b.addEventListener('click', () => {
+    li.querySelectorAll('.stop-tools button').forEach((b) => b.addEventListener('click', (e) => {
       const a = b.dataset.a;
+      if (a === 'swap') { e.stopPropagation(); openPlaceMenu(li, i, true); return; }
       if (a === 'del') { stops.splice(i, 1); toast(`Removed ${s.name}`); }
       if (a === 'up' && i > 0) [stops[i - 1], stops[i]] = [stops[i], stops[i - 1]];
       if (a === 'down' && i < stops.length - 1) [stops[i + 1], stops[i]] = [stops[i], stops[i + 1]];
@@ -380,6 +383,7 @@ function renderRoute() {
       rebuild();
     });
   });
+  placeMenuSync();
   state.chIdx = -1; syncChapter(true);
 }
 
@@ -399,7 +403,7 @@ function openModeMenu(anchor, stopIdx) {
   m.style.top = Math.min(window.innerHeight / z - m.offsetHeight - 10, (r.top - 10) / z) + 'px';
   m.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    s.mode = b.dataset.m; m.remove();
+    s.mode = b.dataset.m; s.modeSet = true; m.remove();
     rebuild();
     const l = state.tl.legs[stopIdx - 1]; if (l) { seek(l.t0 - 0.15); setPlaying(true); }
   });
@@ -492,6 +496,101 @@ function addStop(s) {
   requestAnimationFrame(() => { const p = $('route').closest('.pane'); p.scrollTop = p.scrollHeight; });
 }
 
+async function geocode(q) {
+  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`);
+  return (await r.json()).results || [];
+}
+const resultRow = (res, k, tag) => `<div class="res" data-k="${k}"><img alt="" src="${flagUrl(res.country_code)}"><div><b>${esc(res.name)}</b><small>${esc([res.admin1, res.country].filter(Boolean).join(', '))}</small></div><span class="add">${k === 0 ? '↵ ' + tag : tag}</span></div>`;
+
+// ================= CHANGE A STOP'S PLACE =================
+// Click a stop (or its ⇄ button): a card opens beside it with a search. Picking a result moves the
+// stop there; its position in the trip, transport and label edits of other stops are kept.
+function replaceStop(i, res) {
+  const stops = state.trip.stops, st = stops[i]; if (!st) return;
+  const old = st.name;
+  const nb = { name: res.name, lat: res.latitude, lon: res.longitude, cc: (res.country_code || '').toUpperCase(), country: res.country };
+  const f = state.countries ? findCountry(state.countries, nb.lon, nb.lat) : null;
+  if (f && f.properties.iso && f.properties.iso !== '-99') { nb.cc = f.properties.iso.toUpperCase(); nb.country = nb.country || f.properties.name; }
+  const same = (a) => a && Math.abs(a.lat - nb.lat) < 1e-4 && Math.abs(a.lon - nb.lon) < 1e-4;
+  if (same(stops[i - 1]) || same(stops[i + 1])) { toast(`${nb.name} is already the stop next to this one`); return false; }
+  Object.assign(st, nb);
+  delete st.route; // the road to it, and from it, must be found again
+  if (stops[i + 1]) delete stops[i + 1].route;
+  // a transport the user never chose follows the new distance
+  if (state.settings.style === 'journey' && i > 0 && !st.modeSet) st.mode = defaultMode(distanceKm(stops[i - 1].lon, stops[i - 1].lat, st.lon, st.lat));
+  store.save(); rebuild(); ensureRoutes();
+  toast(`${old} → ${nb.name}`);
+  // show the new arrival
+  if (ready()) { setPlaying(false); seek(i === 0 ? 1.6 : arrivalTime(i) + 0.05); }
+  return true;
+}
+let placeMenuSync = () => {};
+function openPlaceMenu(li, i, focus = false) {
+  const prev = document.getElementById('placeMenu');
+  if (prev && +prev.dataset.i === i && !focus) { prev.remove(); return; }
+  prev?.remove();
+  const st = state.trip.stops[i]; if (!st) return;
+  const m = document.createElement('div');
+  m.id = 'placeMenu'; m.className = 'mode-menu place-menu'; m.dataset.i = i;
+  m.innerHTML = `
+    <div class="pm-head">
+      ${st.cc ? `<img alt="" src="${flagUrl(st.cc)}">` : '<span class="pm-flag"></span>'}
+      <div><small>Stop ${i + 1}</small><b>${esc(st.name)}</b>${st.country ? `<span>${esc(st.country)}</span>` : ''}</div>
+    </div>
+    <label class="pm-search"><svg viewBox="0 0 24 24"><use href="#i-swap"/></svg><input placeholder="Change to another place…" spellcheck="false" autocomplete="off" /></label>
+    <div class="pm-results"><div class="pm-hint">Type a city, town or landmark</div></div>`;
+  document.body.appendChild(m);
+  li.classList.add('editing');
+  // the route list re-renders (roads arriving, timings): follow this stop to its new row
+  placeMenuSync = () => {
+    if (!m.isConnected) return;
+    const k = state.trip.stops.indexOf(st);
+    const row = k < 0 ? null : $('route').querySelector(`.stop[data-i="${k}"]`);
+    if (!row) { close(); return; }
+    li = row; i = k; m.dataset.i = k; li.classList.add('editing'); place();
+  };
+  const place = () => {
+    const r = li.querySelector('.stop-chip').getBoundingClientRect(), z = uiScale();
+    m.style.left = (r.right + 10) / z + 'px';
+    m.style.top = Math.max(10, Math.min(window.innerHeight / z - m.offsetHeight - 10, (r.top - 8) / z)) + 'px';
+  };
+  place();
+  const input = m.querySelector('input'), box = m.querySelector('.pm-results');
+  let results = [], act = 0, timer = 0, seq = 0;
+  const hi = () => box.querySelectorAll('.res').forEach((r, k) => r.classList.toggle('active', k === act));
+  const close = () => { m.remove(); placeMenuSync = () => {}; li.classList.remove('editing'); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', esc_, true); };
+  const pick = (k) => { const res = results[k]; if (!res) return; close(); if (replaceStop(i, res) === false) openPlaceMenu(li, i, true); };
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 2) { box.innerHTML = '<div class="pm-hint">Type a city, town or landmark</div>'; results = []; place(); return; }
+    timer = setTimeout(async () => {
+      const my = ++seq;
+      try {
+        const list = await geocode(q); if (my !== seq || !m.isConnected) return;
+        results = list; act = 0;
+        box.innerHTML = list.length ? list.map((res, k) => resultRow(res, k, 'USE')).join('') : `<div class="res-empty">No places found for “${esc(q)}”</div>`;
+        box.querySelectorAll('.res').forEach((el) => {
+          el.addEventListener('mousedown', (e) => { e.preventDefault(); pick(+el.dataset.k); });
+          el.addEventListener('mouseenter', () => { act = +el.dataset.k; hi(); });
+        });
+        hi(); place();
+      } catch (_) { box.innerHTML = '<div class="res-empty">Search is offline. Check your connection.</div>'; }
+    }, 170);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { act = Math.min(act + 1, results.length - 1); hi(); e.preventDefault(); }
+    if (e.key === 'ArrowUp') { act = Math.max(act - 1, 0); hi(); e.preventDefault(); }
+    if (e.key === 'Enter' && results.length) pick(act);
+  });
+  const outside = (e) => { if (!m.contains(e.target) && !li.querySelector('.stop-chip').contains(e.target) && !e.target.closest('[data-a=swap]')) close(); };
+  const esc_ = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  document.addEventListener('pointerdown', outside, true);
+  document.addEventListener('keydown', esc_, true);
+  li.closest('.pane')?.addEventListener('scroll', () => m.isConnected && place(), { passive: true });
+  if (focus || matchMedia('(hover: hover)').matches) input.focus();
+}
+
 let searchTimer = null, searchSeq = 0, activeRes = 0, lastResults = [];
 function setupSearch() {
   const input = $('search'), box = $('results'), bar = $('addbar');
@@ -512,12 +611,11 @@ function setupSearch() {
     searchTimer = setTimeout(async () => {
       const seq = ++searchSeq;
       try {
-        const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`);
-        const j = await r.json();
+        const found = await geocode(q);
         if (seq !== searchSeq) return;
-        lastResults = j.results || []; activeRes = 0;
+        lastResults = found; activeRes = 0;
         box.innerHTML = lastResults.length
-          ? lastResults.map((res, k) => `<div class="res" data-k="${k}"><img alt="" src="${flagUrl(res.country_code)}"><div><b>${esc(res.name)}</b><small>${esc([res.admin1, res.country].filter(Boolean).join(', '))}</small></div><span class="add">${k === 0 ? '↵ ADD' : 'ADD'}</span></div>`).join('')
+          ? lastResults.map((res, k) => resultRow(res, k, 'ADD')).join('')
           : `<div class="res-empty">No places found for “${esc(q)}”</div>`;
         box.querySelectorAll('.res').forEach((el) => {
           el.addEventListener('mousedown', (e) => { e.preventDefault(); pick(+el.dataset.k); });

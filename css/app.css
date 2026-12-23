@@ -590,3 +590,24 @@ body:has(.stage-wrap.fs) .toast { z-index: 600; left: 50%; bottom: 130px; }
 .hs-wrap:hover .hs-arrow { opacity: 1; }
 .hs-wrap:not(.more-left) .hs-arrow.prev, .hs-wrap:not(.more-right) .hs-arrow.next { opacity: 0 !important; pointer-events: none; }
 @media (hover: none) { .hs-arrow { display: none; } } /* touch: just swipe */
+
+/* ---------- change a stop's place ---------- */
+.stop.editing .stop-chip { box-shadow: 0 0 0 2px var(--blue); background: #2f3a4a; }
+.stop-chip { cursor: pointer; }
+.place-menu { width: 330px; padding: 10px; }
+.place-menu .pm-head { display: flex; align-items: center; gap: 12px; padding: 6px 6px 12px; }
+.place-menu .pm-head img, .place-menu .pm-flag { width: 34px; height: 24px; border-radius: 4px; object-fit: cover; box-shadow: 0 0 0 1px rgba(255,255,255,.1); flex: none; background: #4a4e55; }
+.place-menu .pm-head small { display: block; font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.place-menu .pm-head b { font-size: 18px; }
+.place-menu .pm-head span { margin-left: 8px; color: var(--dim); font-size: 13.5px; }
+.place-menu .pm-search { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; border-radius: 12px; background: #26292e; box-shadow: inset 0 0 0 1px #4a4f57; transition: box-shadow .15s; }
+.place-menu .pm-search:focus-within { box-shadow: inset 0 0 0 2px var(--blue); }
+.place-menu .pm-search svg { width: 18px; height: 18px; color: var(--blue-2); flex: none; }
+.place-menu .pm-search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; font-size: 15.5px; color: var(--text); }
+.place-menu .pm-results { margin-top: 6px; max-height: 330px; overflow-y: auto; }
+.place-menu .pm-results .res { padding: 9px 10px; gap: 12px; }
+.place-menu .pm-results .res b { font-size: 15px; }
+.place-menu .pm-hint { padding: 10px 8px 4px; color: var(--faint); font-size: 13px; }
+@media (max-width: 760px) {
+  .place-menu { left: 12px !important; right: 12px; width: auto; top: auto !important; bottom: 12px; }
+}
