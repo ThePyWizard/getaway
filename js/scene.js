@@ -7,6 +7,8 @@ import { VEHICLES, vehicleGlbUrl, shadowGlbUrl } from './models.js';
 const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const easeOutBackS = (x) => { const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
 const easeInCubicS = (x) => x * x * x;
+const SHADOW_ALPHA = 0.5;
+const AMBIENT = 1.6;
 import { clamp01, smooth, toVec, toLonLat, slerp } from './geo.js';
 import { themeOf, forStyle, LINE_STYLE_IDS } from './themes.js';
 
@@ -313,17 +315,32 @@ export class GlobeScene {
     const jobs = Object.keys(VEHICLES).map(async (mode) => {
       try {
         const m = await Cesium.Model.fromGltfAsync({ url: vehicleGlbUrl(mode), ...opts });
+        this._steadyModel(m, Cesium.Color.WHITE);
         this.scene.primitives.add(m); this.models[mode] = m;
       } catch (e) { console.warn('vehicle model failed', mode, e); }
     });
     jobs.push((async () => {
       try {
         this.shadowModel = await Cesium.Model.fromGltfAsync({ url: shadowGlbUrl(), ...opts });
+        this._steadyModel(this.shadowModel, new Cesium.Color(1, 1, 1, SHADOW_ALPHA));
         this.scene.primitives.add(this.shadowModel);
       } catch (e) { console.warn('shadow model failed', e); }
     })());
     await Promise.all(jobs);
     this.scene.light = new Cesium.DirectionalLight({ direction: new Cesium.Cartesian3(0, 0, -1), intensity: 2.4 });
+  }
+
+  // Smooth playback: a Cesium Model rebuilds its draw commands (and, because of a Cesium quirk that
+  // re-appends ATMOSPHERE_COLOR_CORRECT each time, recompiles its shaders) whenever its colour flips
+  // between opaque and translucent, and its dynamic environment map re-renders the sky and reads it
+  // back from the GPU (readPixels) as the model travels. Both caused 50–400 ms hitches, so models get
+  // one fixed colour (fades are done with scale) and a fixed ambient light instead of the environment map.
+  _steadyModel(m, color) {
+    m.color = color;
+    if (m.environmentMapManager) m.environmentMapManager.enabled = false;
+    // a fixed, even sky light instead (spherical-harmonic L00 term only) so models stay as bright
+    const ibl = m.imageBasedLighting;
+    if (ibl) ibl.sphericalHarmonicCoefficients = [new Cesium.Cartesian3(AMBIENT, AMBIENT, AMBIENT), ...Array.from({ length: 8 }, () => new Cesium.Cartesian3())];
   }
 
   get vehiclesReady() {
@@ -443,8 +460,8 @@ export class GlobeScene {
     if (mode === 'walk') lift += 0.05 * s * Math.abs(Math.sin(t * 9));
     else if (ground && mode !== 'ferry') lift += 0.008 * s * Math.abs(Math.sin(t * 23));
     P = C.add(P, C.multiplyByScalar(n, lift, new C()), P);
-    this._place(model, P, f, l, u, s, s, s);
-    model.color = new Cesium.Color(1, 1, 1, alpha);
+    const sa = s * clamp01(alpha); // fade = shrink (colour stays fixed, see _steadyModel)
+    this._place(model, P, f, l, u, sa, sa, sa);
     model.show = alpha > 0.01;
     // soft shadow on the ground
     const sh = this.shadowModel;
@@ -459,8 +476,8 @@ export class GlobeScene {
       }
       const sG = s; // keep shadow just above the ground (no z-fighting with the globe)
       C.add(G, C.multiplyByScalar(n, 0.012 * sG, new C()), G);
-      this._place(sh, G, f, l, n, sx, sy, 1);
-      sh.color = new Cesium.Color(1, 1, 1, shA);
+      const fade = Math.min(1, shA / SHADOW_ALPHA); // fade = shrink (fixed colour)
+      this._place(sh, G, f, l, n, sx * fade, sy * fade, 1);
       sh.show = shA > 0.01;
     }
     // key light from the upper left of the view, so models are lit the same way everywhere
