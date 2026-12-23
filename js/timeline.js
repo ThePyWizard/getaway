@@ -93,9 +93,10 @@ export function legTilt(km) { // degrees from nadir
   return clamp(16 + 9 * Math.log10(Math.max(km, 1) / 100), 14, 36);
 }
 export const planeEase = (x) => {
-  // sine in/out blended with a little linear so cruise doesn't feel sluggish
-  const s = easeInOutSine(x);
-  return 0.82 * s + 0.18 * clamp01(x);
+  // sine in/out blended with smoothstep: zero speed at takeoff and touchdown (no jolt when the
+  // parked plane starts rolling), with a brisk enough cruise in the middle
+  const s = easeInOutSine(x), c = clamp01(x);
+  return 0.8 * s + 0.2 * c * c * (3 - 2 * c);
 };
 
 // camera distance (from surface point under the screen centre) so that the globe

@@ -144,3 +144,13 @@ export const LABEL_FONTS = {
   hand: { name: 'Handwritten', family: '"Caveat", cursive', weight: 700, scale: 1.3 },
 };
 export const LABEL_DEFAULTS = { style: 'auto', font: 'inter', size: 1, flag: true, caps: false };
+
+// Landing pulse: what happens on the map when a plane / vehicle arrives (overlay.js drawLanding).
+export const LANDING_PULSES = [
+  { id: 'shockwave', name: 'Shockwave', blurb: 'Flash, two ground waves and sparks' },
+  { id: 'ripple', name: 'Ripple', blurb: 'Soft rings like a drop in water' },
+  { id: 'radar', name: 'Radar', blurb: 'A sweeping scan locks onto the city' },
+  { id: 'beacon', name: 'Beacon', blurb: 'A beam of light shoots skyward' },
+  { id: 'burst', name: 'Firework', blurb: 'Rays and confetti burst outward' },
+  { id: 'minimal', name: 'Minimal', blurb: 'Just the ring popping in' },
+];

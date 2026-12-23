@@ -10,12 +10,13 @@ import { journeySample } from './sample-journey.js';
 import { getProject, saveProject, addRender } from './projects.js';
 
 import { SAMPLE_TRIP } from './sample-recap.js';
-import { MAP_THEMES, themeOf, themeThumb, ROUTE_PALETTES, ROUTE_SOLIDS, routePalette, LINE_STYLES, LABEL_STYLES, LABEL_FONTS, LABEL_DEFAULTS } from './themes.js';
+import { MAP_THEMES, themeOf, themeThumb, ROUTE_PALETTES, ROUTE_SOLIDS, routePalette, LINE_STYLES, LABEL_STYLES, LABEL_FONTS, LABEL_DEFAULTS, LANDING_PULSES } from './themes.js';
+import { drawLanding } from './overlay.js';
 const DEFAULT_SETTINGS = {
   speed: 1, fps: 30, format: '1080x1920',
   showTitle: true, showDistance: true, showCountry: true, showStats: true, models3d: true,
   attribution: true, madeWith: true, watermark: '', style: 'recap', intro: 'classic', outro: 'classic',
-  mapTheme: 'satellite', routeColor: 'auto', lineWidth: 1, highlight: true, lineStyle: 'line', labels: null, background: 'auto',
+  mapTheme: 'satellite', routeColor: 'auto', lineWidth: 1, highlight: true, lineStyle: 'line', labels: null, background: 'auto', pulse: 'shockwave',
 };
 const FORMATS = { '1080x1920': 'Story', '1080x1350': 'Feed', '1080x1080': 'Square', '1920x1080': 'Wide' };
 
@@ -54,7 +55,7 @@ function dims() { const [w, h] = state.settings.format.split('x').map(Number); r
 function fovy() { const { W, H } = dims(); return H >= W ? FOVY_DEG : 34; }
 function overlayOpts() {
   const s = state.settings;
-  return { showTitle: s.showTitle, showDistance: s.showDistance, showCountry: s.showCountry, showStats: s.showStats, attribution: s.attribution, watermark: (s.watermark || '').trim(), credit: themeOf(s.mapTheme).credit, ink: themeOf(s.mapTheme).ink, labels: labelOpts(), accent: accentColor(), overlayStars: OVERLAY_STARS.has(s.background || 'auto') };
+  return { showTitle: s.showTitle, showDistance: s.showDistance, showCountry: s.showCountry, showStats: s.showStats, attribution: s.attribution, watermark: (s.watermark || '').trim(), credit: themeOf(s.mapTheme).credit, ink: themeOf(s.mapTheme).ink, labels: labelOpts(), accent: accentColor(), overlayStars: OVERLAY_STARS.has(s.background || 'auto'), pulse: s.pulse || 'shockwave' };
 }
 function toast(msg) {
   const el = $('toast'); el.textContent = msg; el.hidden = false;
@@ -476,7 +477,7 @@ function applyLook() {
   scene.setHighlight(hl.color && hl.color !== 'auto' ? hl.color : solid);
   $('themePillName').textContent = themeOf(s.mapTheme).name;
 }
-const LOOK_DEFAULTS = { mapTheme: 'satellite', routeColor: 'auto', lineWidth: 1, highlight: true, hl: null, lineStyle: 'line', labels: null, background: 'auto' };
+const LOOK_DEFAULTS = { mapTheme: 'satellite', routeColor: 'auto', lineWidth: 1, highlight: true, hl: null, lineStyle: 'line', labels: null, background: 'auto', pulse: 'shockwave' };
 const labelOpts = () => ({ ...LABEL_DEFAULTS, ...(state.settings.labels || {}) });
 // the video's accent: a single route colour if chosen, else brand blue (used by the "Colour" label style)
 function accentColor() {
@@ -518,7 +519,7 @@ function bindLook() {
   };
   grid.addEventListener('click', (e) => {
     const b = e.target.closest('.theme'); if (!b) return;
-    s.mapTheme = b.dataset.theme; markTheme(); applyLook(); store.save(); paintLineStyles(); paintLabels(); paintBackgrounds();
+    s.mapTheme = b.dataset.theme; markTheme(); applyLook(); store.save(); paintLineStyles(); paintLabels(); paintBackgrounds(); paintPulses();
     if (ready()) { setPlaying(false); seek(state.t); } else drawFrame(state.t, 0);
   });
   const sw = $('routeColors');
@@ -535,7 +536,7 @@ function bindLook() {
     $('routeColorName').textContent = routeColorLabel(s.routeColor);
   };
   const setColor = (rc) => {
-    s.routeColor = rc; markColor(); applyLook(); paintLineStyles(); paintLabels();
+    s.routeColor = rc; markColor(); applyLook(); paintLineStyles(); paintLabels(); paintPulses();
     const t = state.t; rebuild(); if (ready()) { setPlaying(false); seek(Math.max(t, state.tl.legs[0]?.t1 ?? t)); }
   };
   sw.addEventListener('click', (e) => { const b = e.target.closest('[data-rc]'); if (b) setColor(b.dataset.rc); });
@@ -551,11 +552,12 @@ function bindLook() {
   bindHighlight();
   bindBackgrounds();
   bindLineStyles();
+  bindPulses();
   bindLabels();
   $('lookReset').addEventListener('click', () => {
     Object.assign(s, LOOK_DEFAULTS);
     lw.value = 1; $('lineWidthVal').textContent = lwText(1);
-    markTheme(); syncHighlight(); setColor('auto'); paintBackgrounds();
+    markTheme(); syncHighlight(); setColor('auto'); paintBackgrounds(); paintPulses();
     toast('Look reset to Satellite, auto colours');
   });
   $('themePill').addEventListener('click', () => showPane('look'));
@@ -593,6 +595,61 @@ function bindBackgrounds() {
     if (ready()) { setPlaying(false); seek(Math.min(state.t, 1.4)); } else drawFrame(state.t, 0);
   });
   paintBackgrounds();
+}
+
+// ---- landing pulse ----
+// cards show each effect on a small tilted map; hover (or tap) plays it, the video uses the same drawLanding()
+let paintPulses = () => {};
+function drawPulseCard(cv, id, dt) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, x = W / 2, y = H * 0.6;
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#0d1a2b'); bg.addColorStop(1, '#16324a');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const B = [1, 0, 0, 0.5]; // a ground plane seen at an angle
+  g.save(); g.strokeStyle = 'rgba(140,180,230,.12)'; g.lineWidth = 1;
+  for (let i = -6; i <= 6; i++) {
+    g.beginPath(); g.moveTo(x + i * 22 - 80, y - 70); g.lineTo(x + i * 22 + 80, y + 70); g.stroke();
+    g.beginPath(); g.moveTo(0, y + i * 11); g.lineTo(W, y + i * 11); g.stroke();
+  }
+  g.restore();
+  const k = W / 360;
+  g.save();
+  drawLanding(g, id, { x, y, B, dt, k, S: 1, col: firstRouteColor(), seed: 0, ink: '#fff', halo: (a) => `rgba(0,0,0,${a})` });
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 4 * k, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+function bindPulses() {
+  const s = state.settings, box = $('pulses');
+  box.innerHTML = LANDING_PULSES.map((p) => `<button class="lcard" data-pulse="${p.id}"><div class="lt"><canvas width="300" height="230"></canvas></div><b>${esc(p.name)}</b><small>${esc(p.blurb)}</small></button>`).join('');
+  const still = (id) => (id === 'minimal' ? 1.2 : id === 'beacon' ? 0.4 : 0.32);
+  const cards = [...box.querySelectorAll('.lcard')];
+  cards.forEach((b) => {
+    const cv = b.querySelector('canvas'), id = b.dataset.pulse;
+    let raf = 0, t0 = 0;
+    const loop = (now) => { if (!t0) t0 = now; drawPulseCard(cv, id, (((now - t0) / 1000) % 2.1) - 0.15); raf = requestAnimationFrame(loop); };
+    const play = () => { cancelAnimationFrame(raf); t0 = 0; raf = requestAnimationFrame(loop); };
+    const stop = () => { cancelAnimationFrame(raf); drawPulseCard(cv, id, still(id)); };
+    b.addEventListener('mouseenter', play);
+    b.addEventListener('mouseleave', stop);
+    b.addEventListener('click', () => {
+      s.pulse = id; paintPulses(); store.save();
+      play(); setTimeout(stop, 2100);
+      // show it for real on the first landing
+      if (ready() && state.tl.legs.length) {
+        const leg = state.tl.legs[0];
+        setPlaying(false); overlay.reset(); seek(Math.max(0, leg.t1 - 0.35)); setPlaying(true);
+        const until = leg.t1 + 1.5;
+        const halt = () => { if (!state.playing) return; if (state.t >= until) setPlaying(false); else requestAnimationFrame(halt); };
+        requestAnimationFrame(halt);
+      } else drawFrame(state.t, 0);
+    });
+  });
+  paintPulses = () => {
+    const cur = s.pulse || 'shockwave';
+    cards.forEach((b) => { b.classList.toggle('on', b.dataset.pulse === cur); drawPulseCard(b.querySelector('canvas'), b.dataset.pulse, still(b.dataset.pulse)); });
+    $('pulseName').textContent = (LANDING_PULSES.find((p) => p.id === cur) || LANDING_PULSES[0]).name;
+  };
+  paintPulses();
 }
 
 // ---- line styles ----
@@ -865,7 +922,7 @@ function setStyle(st) {
   state.settings.style = st;
   document.querySelectorAll('#styles button').forEach((x) => x.classList.toggle('on', x.dataset.style === st));
   $('routeColorName').textContent = routeColorLabel(state.settings.routeColor);
-  paintLineStyles(); paintLabels();
+  paintLineStyles(); paintLabels(); paintPulses();
   overlay.reset(); rebuild(); setPlaying(false); seek(ready() ? state.tl.legs[0]?.t1 ?? 1.6 : 1.6);
   toast(st === 'journey' ? 'Journey style: roads, ferries & vehicles' : 'Recap style: colourful flight arcs');
 }

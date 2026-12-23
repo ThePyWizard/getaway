@@ -4,6 +4,9 @@
 // rebuilds per frame), which keeps every frame perfectly smooth.
 import { cameraAt, legState, arcPoint, activeLeg } from './timeline.js';
 import { VEHICLES, vehicleGlbUrl, shadowGlbUrl } from './models.js';
+const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const easeOutBackS = (x) => { const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const easeInCubicS = (x) => x * x * x;
 import { clamp01, smooth, toVec, toLonLat, slerp } from './geo.js';
 import { themeOf, forStyle, LINE_STYLE_IDS } from './themes.js';
 
@@ -335,45 +338,102 @@ export class GlobeScene {
       0, 0, 0, 1);
   }
 
+  // Direction of travel along a leg at fraction L (world space), optionally flattened onto the ground.
+  _legDir(leg, L, flat) {
+    const C = Cesium.Cartesian3, dL = leg.path ? 0.025 : 0.004;
+    const q0 = arcPoint(leg, Math.max(0, L - dL)), q1 = arcPoint(leg, Math.min(1, L + dL));
+    const f = C.subtract(C.fromDegrees(q1.lon, q1.lat, q1.h), C.fromDegrees(q0.lon, q0.lat, q0.h), new C());
+    if (flat) {
+      const p = arcPoint(leg, L);
+      const n = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(C.fromDegrees(p.lon, p.lat, 0), new C());
+      C.subtract(f, C.multiplyByScalar(n, C.dot(f, n), new C()), f);
+    }
+    return C.magnitude(f) < 1e-9 ? null : C.normalize(f, f);
+  }
+
+  // Where the vehicle is and how it looks at time t. Consecutive flights share one plane:
+  // it lands, stays parked on the city turning toward the next destination, then takes off
+  // from standstill, pitching up gradually, instead of vanishing and re-appearing.
+  _vehiclePose(tl, t) {
+    const C = Cesium.Cartesian3, legs = tl.legs;
+    const isPlane = (lg) => lg && !lg.path;
+    const PRE = 0.45, POST = 0.5; // appear before the first takeoff / settle after the final landing
+    let i = legs.findIndex((lg) => t >= lg.t0 && t <= lg.t1);
+    if (i >= 0) {
+      const leg = legs[i], ground = !!leg.path, mode = ground ? leg.mode : 'plane';
+      const { x, L } = legState(leg, t);
+      const p = arcPoint(leg, L);
+      let f = this._legDir(leg, L, ground);
+      if (!f) return null;
+      let grow, alpha;
+      if (ground) {
+        const back = (s) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(s - 1, 3) + c1 * Math.pow(s - 1, 2); };
+        grow = back(clamp01(x / 0.14)) * smooth((1 - x) / 0.07);
+        alpha = smooth(x / 0.04) * smooth((1 - x) / 0.04);
+      } else {
+        // level at both ends, pitching into the climb / out of the descent
+        const fh = this._legDir(leg, L, true);
+        const w = smooth(x / 0.16) * smooth((1 - x) / 0.16);
+        if (fh) { C.lerp(fh, f, w, f); C.normalize(f, f); }
+        grow = 0.3 + 0.7 * smooth(x / 0.28) * smooth((1 - x) / 0.3);
+        alpha = 1;
+      }
+      return { leg, ground, mode, p, f, grow, alpha };
+    }
+    // between flights: parked at the city, turning on the spot
+    for (let j = 0; j < legs.length; j++) {
+      const a = legs[j], b = legs[j + 1];
+      if (isPlane(a) && isPlane(b) && t > a.t1 && t < b.t0) {
+        const p = arcPoint(b, 0);
+        const fa = this._legDir(a, 1, true), fb = this._legDir(b, 0, true);
+        if (!fa || !fb) return null;
+        const n = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(C.fromDegrees(p.lon, p.lat, 0), new C());
+        const ang = Math.atan2(C.dot(C.cross(fa, fb, new C()), n), C.dot(fa, fb));
+        const w = easeInOutCubic(clamp01((t - a.t1 - 0.06) / Math.max(0.05, b.t0 - a.t1 - 0.12)));
+        const fr = C.add(C.multiplyByScalar(fa, Math.cos(ang * w), new C()), C.multiplyByScalar(C.cross(n, fa, new C()), Math.sin(ang * w), new C()), new C());
+        return { leg: b, ground: false, mode: 'plane', p: { ...p, h: 0 }, f: C.normalize(fr, fr), grow: 0.3, alpha: 1 };
+      }
+    }
+    // before the first flight of a run: the plane pops up on the runway
+    for (let j = 0; j < legs.length; j++) {
+      const b = legs[j];
+      if (isPlane(b) && !isPlane(legs[j - 1]) && t >= b.t0 - PRE && t < b.t0) {
+        const u = clamp01((t - (b.t0 - PRE)) / PRE);
+        const f = this._legDir(b, 0, true); if (!f) return null;
+        return { leg: b, ground: false, mode: 'plane', p: { ...arcPoint(b, 0), h: 0 }, f, grow: 0.3 * easeOutBackS(u), alpha: smooth(u / 0.35) };
+      }
+      // after the last flight of a run: it settles and shrinks away
+      const a = b;
+      if (isPlane(a) && !isPlane(legs[j + 1]) && t > a.t1 && t <= a.t1 + POST) {
+        const u = clamp01((t - a.t1) / POST);
+        const f = this._legDir(a, 1, true); if (!f) return null;
+        return { leg: a, ground: false, mode: 'plane', p: { ...arcPoint(a, 1), h: 0 }, f, grow: 0.3 * (1 - easeInCubicS(u)), alpha: 1 - smooth((u - 0.5) / 0.5) };
+      }
+    }
+    return null;
+  }
+
   updateVehicle(t) {
     if (!this.models) return;
     for (const m of Object.values(this.models)) m.show = false;
     if (this.shadowModel) this.shadowModel.show = false;
     const tl = this.tl;
     if (!this.vehicles3d || !tl) return;
-    const leg = activeLeg(tl, t);
-    if (!leg || t < leg.t0 || t > leg.t1) return;
-    const ground = !!leg.path;
-    const mode = ground ? leg.mode : 'plane';
+    const pose = this._vehiclePose(tl, t);
+    if (!pose) return;
+    const { leg, ground, mode, p, grow, alpha } = pose;
+    let { f } = pose;
     const model = this.models[mode] || this.models.car;
     if (!model) return;
-    const { x, L } = legState(leg, t);
-    const p = arcPoint(leg, L);
-    const dL = ground ? 0.025 : 0.004;
-    const q0 = arcPoint(leg, Math.max(0, L - dL)), q1 = arcPoint(leg, Math.min(1, L + dL));
     const C = Cesium.Cartesian3;
-    const P0 = C.fromDegrees(q0.lon, q0.lat, q0.h), P1 = C.fromDegrees(q1.lon, q1.lat, q1.h);
-    let f = C.subtract(P1, P0, new C());
     const Pg = C.fromDegrees(p.lon, p.lat, 0);
     const n = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(Pg, new C());
-    if (ground) C.subtract(f, C.multiplyByScalar(n, C.dot(f, n), new C()), f);
-    if (C.magnitude(f) < 1e-6) return;
-    C.normalize(f, f);
     const l = C.normalize(C.cross(n, f, new C()), new C());
     const u = C.normalize(C.cross(f, l, new C()), new C());
     // constant on-screen size: metres per pixel at the model's distance
     const cam = this.scene.camera.positionWC;
     const k = Math.min(this.W, this.H) / 1080;
     const mpp = (d) => (2 * d * Math.tan(this.fovy / 2)) / this.H;
-    let grow, alpha;
-    if (ground) {
-      const back = (s) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(s - 1, 3) + c1 * Math.pow(s - 1, 2); };
-      grow = back(clamp01(x / 0.14)) * smooth((1 - x) / 0.07);
-      alpha = smooth(x / 0.04) * smooth((1 - x) / 0.04);
-    } else {
-      grow = 0.3 + 0.7 * smooth(x / 0.24) * smooth((1 - x) / 0.26);
-      alpha = smooth(x / 0.04) * smooth((1 - x) / 0.035);
-    }
     const baseH = ground ? 8 : p.h + 30;
     let P = C.fromDegrees(p.lon, p.lat, baseH);
     const toCam = C.normalize(C.subtract(cam, P, new C()), new C());

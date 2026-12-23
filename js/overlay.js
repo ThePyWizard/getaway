@@ -15,6 +15,171 @@ const hexA = (hex, a) => {
 // springy settle: overshoots to ~1.18, wobbles, rests at 1
 const elastic = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(2, -9 * x) * Math.cos(x * Math.PI * 3.2));
 
+function groundPath(ctx, B, x, y, r) {
+  ctx.save();
+  if (B) ctx.transform(B[0], B[1], B[2], B[3], x, y); else ctx.translate(x, y);
+  ctx.beginPath(); ctx.arc(0, 0, Math.max(0.01, r), 0, Math.PI * 2);
+  ctx.restore(); // path survives; strokes use untransformed widths
+}
+const onGround = (B, x, y) => (B ? [B[0] * x + B[2] * y, B[1] * x + B[3] * y] : [x, y]);
+const CONFETTI = ['#FF6B6B', '#FFD166', '#06D6A0', '#4CC9F0', '#B794F6', '#FF8FD1'];
+
+// One landing effect, shared by the video overlay and the Look-panel previews.
+// o: x, y (screen point), B (ground-plane basis or null), dt (s since touchdown), k (scale), S (size),
+//    col (route colour), seed, ink/halo (label ink), vis, ringFade / ringShrink (end of the stop).
+export function drawLanding(ctx, kind, o) {
+  const { x, y, B, dt, k, col } = o, S = o.S ?? 1, vis = o.vis ?? 1;
+  const ink = o.ink || '#fff', halo = o.halo || ((a) => `rgba(0,0,0,${a})`);
+  const base = ctx.globalAlpha;
+  const A = (a) => (ctx.globalAlpha = base * a);
+
+  if (kind === 'shockwave') {
+    if (dt > -0.05 && dt < 0.55) { // impact flash
+      const f = clamp01((dt + 0.05) / 0.6), a = Math.sin(Math.min(1, f * 2.2) * Math.PI) * (1 - f) * 1.6;
+      const rr = (26 + 70 * easeOutCubic(f)) * k * S;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rr);
+      g.addColorStop(0, `rgba(255,255,255,${clamp01(0.9 * a)})`); g.addColorStop(0.25, hexA(col, 0.55 * a)); g.addColorStop(1, hexA(col, 0));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill();
+    }
+    for (const [delay, reach, width, dur] of [[0, 150, 4.2, 1.05], [0.14, 95, 2.6, 0.9]]) {
+      const u = (dt - delay) / dur; if (u <= 0 || u >= 1) continue;
+      const a = Math.pow(1 - u, 1.6);
+      groundPath(ctx, B, x, y, (14 + reach * (1 - Math.pow(1 - u, 3.2))) * k * S);
+      ctx.lineWidth = Math.max(0.6, width * (1 - u * 0.75)) * k;
+      ctx.strokeStyle = hexA(col, 0.95 * a); ctx.shadowColor = hexA(col, 0.8 * a); ctx.shadowBlur = 12 * k;
+      ctx.stroke(); ctx.shadowBlur = 0;
+      if (delay === 0) { ctx.fillStyle = hexA(col, 0.1 * a); ctx.fill(); }
+    }
+    if (dt > 0 && dt < 0.75) { // sparks
+      const u = dt / 0.75, e = easeOutCubic(u);
+      ctx.fillStyle = '#fff';
+      for (let j = 0; j < 12; j++) {
+        const ang = (j / 12) * Math.PI * 2 + o.seed * 0.7 + (j % 2) * 0.21;
+        const d = (22 + (58 + 26 * ((j * 7) % 5) / 4) * e) * k * S;
+        const [px, py] = onGround(B, Math.cos(ang) * d, Math.sin(ang) * d);
+        A((1 - u) * (j % 3 === 0 ? 1 : 0.7));
+        ctx.beginPath(); ctx.arc(x + px, y + py, (j % 3 === 0 ? 2.6 : 1.8) * k * (1 - u * 0.6), 0, Math.PI * 2); ctx.fill();
+      }
+      A(1);
+    }
+  }
+
+  if (kind === 'ripple') { // gentle rings in the ink colour, like a drop in still water
+    for (let j = 0; j < 4; j++) {
+      const u = (dt - j * 0.2) / 1.25; if (u <= 0 || u >= 1) continue;
+      const a = Math.pow(1 - u, 1.3) * (1 - j * 0.16);
+      groundPath(ctx, B, x, y, (10 + 105 * easeOutCubic(u)) * k * S);
+      ctx.lineWidth = (2.6 - j * 0.35) * k * (1 - u * 0.5);
+      ctx.strokeStyle = ink === '#fff' ? `rgba(255,255,255,${0.85 * a})` : `rgba(18,23,34,${0.7 * a})`;
+      ctx.stroke();
+      if (j === 0) { ctx.fillStyle = hexA(col, 0.12 * a); ctx.fill(); }
+    }
+  }
+
+  if (kind === 'radar') { // sweep beam turns once and a lock-on ring snaps closed
+    const u = dt / 1.35;
+    if (u > 0 && u < 1) {
+      const fade = 1 - smooth((u - 0.7) / 0.3), R = 92 * k * S;
+      A(fade);
+      for (const rr of [0.45, 0.75, 1]) { // range rings
+        groundPath(ctx, B, x, y, R * rr * easeOutCubic(clamp01(u / 0.25)));
+        ctx.setLineDash([4 * k, 6 * k]); ctx.lineWidth = 1.4 * k; ctx.strokeStyle = hexA(col, 0.6); ctx.stroke(); ctx.setLineDash([]);
+      }
+      const head = -Math.PI / 2 + u * Math.PI * 2.2; // sweep with a fading tail
+      ctx.save();
+      if (B) ctx.transform(B[0], B[1], B[2], B[3], x, y); else ctx.translate(x, y);
+      for (let j = 0; j < 22; j++) {
+        const a0 = head - (j + 1) * 0.06, a1 = head - j * 0.06;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R * easeOutCubic(clamp01(u / 0.25)), a0, a1); ctx.closePath();
+        ctx.fillStyle = hexA(col, 0.42 * Math.pow(1 - j / 22, 2)); ctx.fill();
+      }
+      ctx.restore();
+      const [hx, hy] = onGround(B, Math.cos(head) * R, Math.sin(head) * R);
+      ctx.strokeStyle = `rgba(255,255,255,${0.9 * fade})`; ctx.lineWidth = 2 * k;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + hx * easeOutCubic(clamp01(u / 0.25)), y + hy * easeOutCubic(clamp01(u / 0.25))); ctx.stroke();
+      A(1);
+    }
+    // lock-on brackets closing in on the point
+    const v = (dt - 0.15) / 0.55;
+    if (v > 0 && dt < 1.5) {
+      const e = easeOutCubic(clamp01(v)), a = 1 - smooth((dt - 1.1) / 0.4), r = (48 - 22 * e) * k * S, L = 10 * k;
+      ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 2.6 * k; ctx.lineCap = 'round';
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        ctx.beginPath(); ctx.moveTo(x + sx * r, y + sy * (r - L)); ctx.lineTo(x + sx * r, y + sy * r); ctx.lineTo(x + sx * (r - L), y + sy * r); ctx.stroke();
+      }
+    }
+  }
+
+  if (kind === 'beacon') { // a column of light rises from the city, with a glowing footprint
+    const up = clamp01(dt / 0.32), a = (1 - smooth((dt - 0.75) / 0.6)) * smooth((dt + 0.05) / 0.12);
+    if (a > 0.003) {
+      const h = 210 * k * S * easeOutCubic(up), w = 9 * k * S;
+      const g = ctx.createLinearGradient(x, y, x, y - h);
+      g.addColorStop(0, `rgba(255,255,255,${0.95 * a})`); g.addColorStop(0.3, hexA(col, 0.75 * a)); g.addColorStop(1, hexA(col, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x - w * 0.35, y - h); ctx.lineTo(x + w * 0.35, y - h); ctx.lineTo(x + w, y); ctx.closePath(); ctx.fill();
+      if (h > 1) { // soft outer glow: a radial gradient stretched along the beam, no hard edges
+        ctx.save(); ctx.translate(x, y - h * 0.42); ctx.scale(1, (h * 0.6) / (w * 3.4));
+        const g2 = ctx.createRadialGradient(0, 0, 0, 0, 0, w * 3.4);
+        g2.addColorStop(0, hexA(col, 0.32 * a)); g2.addColorStop(1, hexA(col, 0));
+        ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(0, 0, w * 3.4, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      groundPath(ctx, B, x, y, (18 + 26 * easeOutCubic(up)) * k * S);
+      const fg = ctx.createRadialGradient(x, y, 0, x, y, 50 * k * S);
+      fg.addColorStop(0, `rgba(255,255,255,${0.55 * a})`); fg.addColorStop(1, hexA(col, 0));
+      ctx.fillStyle = fg; ctx.fill();
+    }
+    const u = (dt - 0.05) / 0.9; // one ground wave
+    if (u > 0 && u < 1) {
+      groundPath(ctx, B, x, y, (16 + 85 * easeOutCubic(u)) * k * S);
+      ctx.lineWidth = 2.4 * k * (1 - u * 0.6); ctx.strokeStyle = hexA(col, 0.9 * Math.pow(1 - u, 1.5)); ctx.stroke();
+    }
+  }
+
+  if (kind === 'burst') { // radial rays + falling confetti
+    const u = dt / 0.7;
+    if (u > 0 && u < 1) {
+      const e = easeOutCubic(u);
+      ctx.lineCap = 'round';
+      for (let j = 0; j < 14; j++) {
+        const ang = (j / 14) * Math.PI * 2 + o.seed * 0.4;
+        const r0 = (16 + 70 * e) * k * S, r1 = (16 + 70 * e + 26 * (1 - u)) * k * S * (j % 2 ? 0.8 : 1);
+        ctx.strokeStyle = j % 2 ? hexA(col, 1 - u) : `rgba(255,255,255,${1 - u})`;
+        ctx.lineWidth = (j % 2 ? 2.4 : 3.4) * k * (1 - u * 0.5);
+        ctx.beginPath(); ctx.moveTo(x + Math.cos(ang) * r0, y + Math.sin(ang) * r0); ctx.lineTo(x + Math.cos(ang) * r1, y + Math.sin(ang) * r1); ctx.stroke();
+      }
+    }
+    const v = dt / 1.3;
+    if (v > 0 && v < 1) {
+      for (let j = 0; j < 18; j++) {
+        const ang = ((j * 137.5) % 360) * Math.PI / 180, sp = (55 + ((j * 29) % 40)) * k * S;
+        const px = x + Math.cos(ang) * sp * easeOutCubic(v), py = y + Math.sin(ang) * sp * easeOutCubic(v) * 0.8 + 60 * k * S * v * v;
+        A(1 - smooth((v - 0.55) / 0.45));
+        ctx.save(); ctx.translate(px, py); ctx.rotate(v * 9 + j);
+        ctx.fillStyle = CONFETTI[j % CONFETTI.length]; ctx.fillRect(-3 * k, -1.6 * k, 6 * k, 3.2 * k);
+        ctx.restore();
+      }
+      A(1);
+    }
+  }
+
+  // the marker ring: elastic pop on touchdown, a gentle breath while the camera stays
+  const fadeR = o.ringFade ?? 1;
+  if (fadeR > 0.003) {
+    const pop = elastic(clamp01((dt + 0.08) / 0.7));
+    const breathe = 1 + 0.06 * Math.sin(Math.max(0, dt - 0.7) * 5.2) * smooth((dt - 0.7) / 0.4);
+    const r = 21 * k * pop * breathe * (1 - 0.35 * (o.ringShrink ?? 0));
+    A(fadeR);
+    ctx.fillStyle = ink === '#fff' ? 'rgba(255,255,255,0.2)' : 'rgba(18,23,34,0.14)';
+    ctx.beginPath(); ctx.arc(x, y, Math.max(0.01, r), 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 3.6 * k; ctx.strokeStyle = ink;
+    ctx.shadowColor = halo(0.3); ctx.shadowBlur = 5 * k;
+    ctx.stroke(); ctx.shadowBlur = 0;
+    A(1);
+  }
+}
+
 function mulberry32(a) {
   return function () {
     a |= 0; a = (a + 0x6d2b79f5) | 0;
@@ -115,6 +280,7 @@ export class Overlay {
     if (!J) { if (opts.overlayStars !== false) this.drawStars(ctx, t, scene, k); this.drawGlow(ctx, scene, k); }
     this.drawVignette(ctx, W, H, J ? 0.22 : 0.38);
     this.scene = scene;
+    this.pulse = opts.pulse || 'shockwave';
     const P = this.computePlaces(t, tl, scene);
     if (J) this.drawDotsJourney(ctx, t, tl, P, k); else this.drawDots(ctx, t, tl, P, k);
     this.drawRings(ctx, t, tl, P, k);
@@ -258,89 +424,23 @@ export class Overlay {
     return B;
   }
 
-  groundCircle(ctx, B, x, y, r) {
-    ctx.save();
-    if (B) ctx.transform(B[0], B[1], B[2], B[3], x, y); else ctx.translate(x, y);
-    ctx.beginPath(); ctx.arc(0, 0, Math.max(0.01, r), 0, Math.PI * 2);
-    ctx.restore(); // the path survives the restore; strokes below use untransformed line widths
-  }
-
   drawRings(ctx, t, tl, P, k) {
     const legs = tl.legs, J = tl.style === 'journey';
-    const S = J ? 0.8 : 1; // ground legs arrive more gently
     for (let i = 0; i < legs.length; i++) {
       const leg = legs[i];
       const land = leg.t1; // touchdown
-      const start = land - 0.08;
       const end = i + 1 < legs.length ? legs[i + 1].t0 + 0.12 : tl.outroStart + 0.5;
-      if (t < start || t > Math.max(end + 0.3, land + 1.3)) continue;
+      if (t < land - 0.08 || t > Math.max(end + 0.3, land + 1.6)) continue;
       const { p, pr, vis } = P[leg.b];
       if (!pr || vis <= 0) continue;
-      const B = this.scene ? this.groundBasis(this.scene, p, pr) : null;
-      const dtL = t - land;
-      const col = leg.color || '#ffffff';
       ctx.save();
       ctx.globalAlpha = vis;
-
-      // 1. impact flash: a quick bloom in the route colour
-      if (dtL > -0.05 && dtL < 0.55) {
-        const f = clamp01((dtL + 0.05) / 0.6);
-        const a = Math.sin(Math.min(1, f * 2.2) * Math.PI) * (1 - f) * 1.6;
-        const rr = (26 + 70 * easeOutCubic(f)) * k * S;
-        const g = ctx.createRadialGradient(pr.x, pr.y, 0, pr.x, pr.y, rr);
-        g.addColorStop(0, `rgba(255,255,255,${0.9 * a})`);
-        g.addColorStop(0.25, hexA(col, 0.55 * a));
-        g.addColorStop(1, hexA(col, 0));
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(pr.x, pr.y, rr, 0, Math.PI * 2); ctx.fill();
-      }
-
-      // 2. two shockwaves rolling out across the ground
-      for (const [delay, reach, width, dur] of [[0, 150, 4.2, 1.05], [0.14, 95, 2.6, 0.9]]) {
-        const u = (dtL - delay) / dur;
-        if (u <= 0 || u >= 1) continue;
-        const e = 1 - Math.pow(1 - u, 3.2);
-        const r = (14 + reach * e) * k * S;
-        const a = Math.pow(1 - u, 1.6);
-        this.groundCircle(ctx, B, pr.x, pr.y, r);
-        ctx.lineWidth = Math.max(0.6, width * (1 - u * 0.75)) * k;
-        ctx.strokeStyle = hexA(col, 0.95 * a);
-        ctx.shadowColor = hexA(col, 0.8 * a); ctx.shadowBlur = 12 * k;
-        ctx.stroke();
-        ctx.shadowBlur = 0;
-        // faint filled wash inside the first wave
-        if (delay === 0) { ctx.fillStyle = hexA(col, 0.1 * a); ctx.fill(); }
-      }
-
-      // 3. sparks thrown outward on the ground plane
-      if (dtL > 0 && dtL < 0.75) {
-        const u = dtL / 0.75, e = easeOutCubic(u);
-        ctx.fillStyle = '#fff';
-        for (let j = 0; j < 12; j++) {
-          const ang = (j / 12) * Math.PI * 2 + i * 0.7 + (j % 2) * 0.21;
-          const dist = (22 + (58 + 26 * ((j * 7) % 5) / 4) * e) * k * S;
-          let x = Math.cos(ang) * dist, y = Math.sin(ang) * dist;
-          if (B) [x, y] = [B[0] * x + B[2] * y, B[1] * x + B[3] * y];
-          ctx.globalAlpha = vis * (1 - u) * (j % 3 === 0 ? 1 : 0.7);
-          ctx.beginPath(); ctx.arc(pr.x + x, pr.y + y, (j % 3 === 0 ? 2.6 : 1.8) * k * (1 - u * 0.6), 0, Math.PI * 2); ctx.fill();
-        }
-        ctx.globalAlpha = vis;
-      }
-
-      // 4. the marker ring: elastic pop on touchdown, then a gentle breathing pulse while we stay
-      if (t <= end + 0.3) {
-        const pop = elastic(clamp01((t - start) / 0.7));
-        const fade = 1 - smooth((t - end) / 0.25);
-        const breathe = 1 + 0.06 * Math.sin(Math.max(0, dtL - 0.7) * 5.2) * smooth((dtL - 0.7) / 0.4);
-        const r = 21 * k * pop * breathe * (1 - 0.35 * smooth((t - end) / 0.25));
-        ctx.globalAlpha = vis * fade;
-        ctx.fillStyle = this.ink === '#fff' ? 'rgba(255,255,255,0.2)' : 'rgba(18,23,34,0.14)';
-        ctx.beginPath(); ctx.arc(pr.x, pr.y, Math.max(0.01, r), 0, Math.PI * 2); ctx.fill();
-        ctx.lineWidth = 3.6 * k;
-        ctx.strokeStyle = this.ink;
-        ctx.shadowColor = this.halo(0.3); ctx.shadowBlur = 5 * k;
-        ctx.stroke();
-      }
+      drawLanding(ctx, this.pulse || 'shockwave', {
+        x: pr.x, y: pr.y, B: this.scene ? this.groundBasis(this.scene, p, pr) : null,
+        dt: t - land, k, S: J ? 0.8 : 1, col: leg.color || '#ffffff', seed: i,
+        ink: this.ink, halo: this.halo, vis,
+        ringFade: 1 - smooth((t - end) / 0.25), ringShrink: smooth((t - end) / 0.25),
+      });
       ctx.restore();
     }
   }

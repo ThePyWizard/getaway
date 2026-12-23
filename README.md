@@ -78,6 +78,16 @@ The **Look** panel (palette icon in the left rail, or the map pill above the pre
   - *Fade out:* fades to black, with an end card (title, accent bar, counted-up stats).
 
   Clicking a card plays that part in the preview. Hovering a card animates its thumbnail.
+- **Landing pulse:** what happens on the map when a flight or drive arrives. All are drawn in the route's colour, and ground waves lie flat on the map, tilting with the camera.
+  - *Shockwave:* a flash, two ground waves and sparks.
+  - *Ripple:* soft rings, like a drop in water.
+  - *Radar:* a sweeping scan with lock-on brackets.
+  - *Beacon:* a beam of light shoots skyward.
+  - *Firework:* rays and confetti.
+  - *Minimal:* just the ring.
+
+  Every style ends with the marker ring springing in, then gently breathing while the camera stays on the city. Hover a card to play it; clicking one plays it on the first landing.
+- **Takeoff and landing:** consecutive flights share one plane. It touches down, stays parked on the city turning toward the next destination, then accelerates from standstill and pitches up gradually into the climb. The first plane of a trip pops up on the runway; the last one settles and shrinks away.
 - **Background:** the space behind the globe.
   - *Auto:* the original look (stars for Recap, dark for Journey).
   - *Eclipse:* the Sun hidden behind Earth: a corona around the globe, soft streamers, and a "diamond ring" flare at the edge.
