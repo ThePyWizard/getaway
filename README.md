@@ -218,6 +218,15 @@ Matched to how the reference films Johor Bahru → Singapore (18 km), in Recap s
 
 Options → **Vehicle outline** draws a black edge around the 3D plane, car, bus and other vehicles (Cesium's model silhouette), so the white plane stays visible on light maps. Picking a map turns it on for light maps (Paper, Atlas, Vintage, Terrain, Ocean) and off for dark ones. You can switch it either way afterwards. The edge is about 1.6 px at 1080p and keeps the same proportion in previews and exports.
 
+## Opening title ideas
+
+Under the **Opening title** box in the Options tab, *Ideas from your trip* shows six title suggestions made from the trip itself (`js/titleideas.js`; offline, no AI service).
+- **What they use:** the first and last city, the countries, the number of stops, the total distance, whether it's a round trip, and in Journey the ways you travelled (ferries → "Island Hopping 2026", roads → "Road Trip 2026").
+- **Some examples:** "Johor Bahru to Milan", "8 Countries, One Trip", "25,977 km of Memories", "Postcards from Malaysia".
+- **Choosing:** click an idea to use it; the title plays on the video and the chip stays highlighted. **More** deals the next six; each page mixes route, country, city, distance and general ideas.
+- **Your own title:** you can still type anything in the box.
+- **Updates:** the ideas refresh whenever the stops change.
+
 ## Title animations
 
 **Options → Title animation** picks how the opening title appears, separately from the intro. Each one works in both Recap and Journey and over any map: white type, a soft shadow and the video's accent colour.

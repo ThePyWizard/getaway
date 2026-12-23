@@ -14,6 +14,7 @@ import { SAMPLE_TRIP } from './sample-recap.js';
 import { MAP_THEMES, themeOf, themeThumb, forStyle, ROUTE_PALETTES, ROUTE_SOLIDS, routePalette, LINE_STYLES, LABEL_STYLES, LABEL_FONTS, LABEL_DEFAULTS, LANDING_PULSES } from './themes.js';
 import { drawLanding } from './overlay.js';
 import { TITLE_ANIMS, drawTitleAnim, titleAnimFor } from './titles.js';
+import { titleIdeas } from './titleideas.js';
 const DEFAULT_SETTINGS = {
   speed: 1, fps: 30, format: '1080x1920',
   showTitle: true, showDistance: true, showCountry: true, showStats: true, models3d: true,
@@ -186,6 +187,7 @@ function rebuild() {
   renderRoute();
   updateRouteStatus();
   renderScrub();
+  paintTitleIdeas();
   drawFrame(state.t, 0);
   updateTime();
   updateCoach();
@@ -1450,12 +1452,56 @@ function bindTitles() {
   paintTitleCards();
 }
 
+// ================= OPENING TITLE IDEAS =================
+// Chips under the title box, made from the trip (titleideas.js). Click one to use it, ↻ for others;
+// typing your own still works.
+let paintTitleIdeas = () => {};
+function bindTitleIdeas() {
+  const box = $('titleIdeas'), list = box.querySelector('.ti-list'), more = $('titleMore');
+  const SHOW = 6;
+  let ideas = [], page = 0, sig = '';
+  const apply = (t) => {
+    $('title').value = t; state.trip.title = t;
+    if (!state.settings.showTitle) { state.settings.showTitle = true; $('showTitle').checked = true; }
+    rebuild(); paintTitleCards(); paint();
+    if (ready()) { // play the title
+      overlay.reset(); setPlaying(false); seek(Math.max(0, state.tl.titleIn - 0.15)); setPlaying(true);
+      const until = state.tl.titleOut + 0.9;
+      const halt = () => { if (!state.playing) return; if (state.t >= until) setPlaying(false); else requestAnimationFrame(halt); };
+      requestAnimationFrame(halt);
+    }
+  };
+  const paint = () => {
+    const cur = (state.trip.title || '').trim().toLowerCase();
+    const n = ideas.length, start = n ? (page * SHOW) % n : 0;
+    const shown = [];
+    for (let i = 0; i < Math.min(SHOW, n); i++) shown.push(ideas[(start + i) % n]);
+    list.innerHTML = shown.map((t) => `<button class="ti-chip ${t.toLowerCase() === cur ? 'on' : ''}" title="Use this title">${esc(t)}</button>`).join('');
+    list.querySelectorAll('.ti-chip').forEach((b) => b.addEventListener('click', () => apply(b.textContent)));
+    box.hidden = !n;
+    more.hidden = n <= SHOW;
+  };
+  more.addEventListener('click', () => {
+    page++;
+    list.classList.remove('flip'); void list.offsetWidth; list.classList.add('flip');
+    paint();
+  });
+  paintTitleIdeas = () => {
+    // regenerate when the trip changes; keep the current page while just typing
+    const key = JSON.stringify([state.trip.stops.map((x) => [x.name, x.country, x.mode]), state.settings.style, Math.round(state.tl?.stats?.km || 0)]);
+    if (key !== sig) { sig = key; ideas = titleIdeas(state.trip, state.tl, { style: state.settings.style }); page = 0; }
+    paint();
+  };
+  paintTitleIdeas();
+}
+
 function bindOptions() {
   const s = state.settings;
   bindMotions();
   bindTitles();
   $('title').value = state.trip.title || '';
-  $('title').addEventListener('input', (e) => { state.trip.title = e.target.value; setPlaying(false); state.t = 1.6; scheduleRebuild(); paintTitleCards(); });
+  $('title').addEventListener('input', (e) => { state.trip.title = e.target.value; setPlaying(false); state.t = 1.6; scheduleRebuild(); paintTitleCards(); paintTitleIdeas(); });
+  bindTitleIdeas();
   const speed = $('speed');
   speed.value = s.speed; setRangeFill(speed);
   const lbl = () => ($('speedVal').textContent = (s.speed < 0.8 ? 'Scenic' : s.speed > 1.3 ? 'Express' : 'Cruise') + ` · ${(+s.speed).toFixed(2)}×`);

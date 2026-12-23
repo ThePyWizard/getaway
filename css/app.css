@@ -629,3 +629,20 @@ body:has(.stage-wrap.fs) .toast { z-index: 600; left: 50%; bottom: 130px; }
 /* title animation cards */
 .titles.hscroll { --cw: 132px; }
 .titles .lcard .lt { aspect-ratio: 1.1; background: #05070d; }
+
+/* ---------- opening title ideas ---------- */
+.title-ideas { margin-top: 10px; }
+.ti-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 12.5px; font-weight: 600; color: var(--dim); }
+.ti-head button { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: var(--blue-2); transition: background .15s; }
+.ti-head button:hover { background: #2c3340; }
+.ti-head button svg { width: 14px; height: 14px; transition: transform .4s; }
+.ti-head button:active svg { transform: rotate(180deg); }
+.ti-list { display: flex; flex-wrap: wrap; gap: 7px; }
+.ti-chip { padding: 8px 13px; border-radius: 999px; background: var(--chip); font-size: 13.5px; font-weight: 600; color: #dfe5ee; text-align: left; transition: background .15s, box-shadow .15s, transform .15s; }
+.ti-chip:hover { background: var(--chip-hi); transform: translateY(-1px); }
+.ti-chip.on { background: var(--navy); box-shadow: inset 0 0 0 2px var(--blue); color: #fff; }
+.ti-list.flip .ti-chip { animation: tiIn .32s cubic-bezier(.2,.9,.3,1.2) backwards; }
+.ti-list.flip .ti-chip:nth-child(2) { animation-delay: .03s; } .ti-list.flip .ti-chip:nth-child(3) { animation-delay: .06s; }
+.ti-list.flip .ti-chip:nth-child(4) { animation-delay: .09s; } .ti-list.flip .ti-chip:nth-child(5) { animation-delay: .12s; }
+.ti-list.flip .ti-chip:nth-child(6) { animation-delay: .15s; }
+@keyframes tiIn { from { opacity: 0; transform: translateY(6px) scale(.96); } }
