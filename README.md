@@ -245,6 +245,12 @@ Under the **Opening title** box in the Options tab, *Ideas from your trip* shows
 - **Timing:** a title picked on its own stays at least 1.5 s, and also plays with the "Straight in" intro.
 - **Code:** `js/titles.js` (`TITLE_ANIMS`, `drawTitleAnim()`), shared by the video and the cards.
 
+**Options → End screen** picks how the trip totals (km, countries, places) appear at the end:
+- **Match style** (default): the stat row for Recap, the big distance for Journey. With the Fade outro it keeps the title end card.
+- **The others:** Stat row, Distance, Odometer (rolling digit wheels), Glass card (title and totals on a card), Boarding pass (first → last place on a ticket), Big numbers, Passport stamp (countries round the rim), One line and Country list (each country ticked off).
+- **Timing:** the end screen holds until it has fully played in plus about 1 s to read, then the "Made with Getaway" sting opens straight over it. Without the sting the screen holds as before.
+- **Code:** `js/endstats.js` (`END_STATS`, `drawEndStats()`), shared by the video and the cards.
+
 ## Changing a stop's place
 
 Click a stop in the Route tab (or its ⇄ button on hover) to open a card beside it with a search.

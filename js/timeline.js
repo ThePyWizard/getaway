@@ -53,6 +53,7 @@ export const TJ = {
 import { STING_SECONDS } from './sting.js';
 import { titleAnimFor } from './titles.js';
 import { vehicleFor } from './vehicles.js';
+import { endStatsSettle } from './endstats.js';
 export const JOURNEY_COLOR = '#3D8BF7';
 
 // ---- intros & outros ----
@@ -291,10 +292,6 @@ export function buildTimeline(trip, settings, countryByIso) {
   const outroStart = lastArrival + TT.outroDelay;
   const outroMove = TT.outroMove * (outro === 'space' ? 1.1 : 1);
   const statsStart = outroStart + (outro === 'fade' ? 1.6 : TT.statsDelay);
-  const tripEnd = statsStart + TT.statsHold + (outro === 'space' || outro === 'orbit' ? 0.8 : outro === 'fade' ? 0.6 : 0);
-  // optional "Made with Getaway" end sting after the outro
-  const stingStart = settings.madeWith === false ? null : tripEnd;
-  const duration = tripEnd + (stingStart == null ? 0 : STING_SECONDS);
 
   // ---- country segments (which country is "current") ----
   const segs = [];
@@ -328,7 +325,18 @@ export function buildTimeline(trip, settings, countryByIso) {
     countries: uniqCountries.size,
     km: legs.reduce((s, l) => s + l.kmRounded, 0),
     pending: legs.filter((l) => l.pending).length,
+    from: places.length ? places[stopPlace[0]].name : '',
+    to: places.length ? places[stopPlace[stopPlace.length - 1]].name : '',
+    countryNames: [...new Map(places.filter((p) => p.cc).map((p) => [p.cc, countryByIso.get(p.cc)?.properties.name || p.country || p.cc])).values()],
   };
+
+  // ---- end screen & sting timing ----
+  // the end screen holds until it has fully played in, plus a moment to read it; the optional
+  // "Made with Getaway" sting then opens straight over it (no dead hold before the logo)
+  const endSettle = outro === 'fade' && (!settings.endStats || settings.endStats === 'auto') ? 1.75 : endStatsSettle(settings.endStats, journey, stats);
+  const tripEnd = statsStart + Math.max(TT.statsHold, endSettle + 1.6) + (outro === 'space' || outro === 'orbit' ? 0.8 : outro === 'fade' ? 0.6 : 0);
+  const stingStart = settings.madeWith === false ? null : statsStart + endSettle + 1.0;
+  const duration = (stingStart == null ? tripEnd : stingStart + STING_SECONDS);
 
   // ---- overview camera ----
   // weight by visits (stops), like the reference which frames the busier region
@@ -350,7 +358,7 @@ export function buildTimeline(trip, settings, countryByIso) {
   const tl = {
     W, H, fovy, speed, places, stopPlace, legs, segs, stats, overview, style: journey ? 'journey' : 'recap', T: TT,
     lastArrival, outroStart, statsStart, duration, title: trip.title || '',
-    intro, outro, introLen, outroMove, stingStart,
+    intro, outro, introLen, outroMove, stingStart, endStats: settings.endStats || 'auto',
     ...titleWindow(intro, settings.titleAnim),
   };
   buildCameraTrack(tl);

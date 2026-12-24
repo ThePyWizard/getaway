@@ -3,6 +3,7 @@
 import { arcPoint, legState, activeLeg } from './timeline.js';
 import { MODES } from './paths.js';
 import { drawSting } from './sting.js';
+import { drawEndStats } from './endstats.js';
 import { drawTitleAnim } from './titles.js';
 import { clamp, clamp01, lerp, smooth, easeOutCubic, easeInCubic, easeOutBack, R_M } from './geo.js';
 
@@ -281,8 +282,15 @@ export class Overlay {
     if (opts.showCountry) this.drawCountryCaption(ctx, t, tl, k);
     this.drawFades(ctx, t, tl);
     if (opts.showTitle && tl.title) this.drawTitle(ctx, t, tl, k);
-    if (tl.outro === 'fade') this.drawEndCard(ctx, t, tl, k, opts);
-    else if (opts.showStats) (J ? this.drawTotal(ctx, t, tl, k) : this.drawStats(ctx, t, tl, k));
+    const es = tl.endStats || 'auto';
+    if (tl.outro === 'fade' && es === 'auto') this.drawEndCard(ctx, t, tl, k, opts);
+    else if (opts.showStats) {
+      const black = tl.outro === 'fade'; // on the fade outro's black, type is always white
+      drawEndStats(ctx, es, t - tl.statsStart, {
+        W: this.W, H: this.H, k, stats: tl.stats, title: tl.title, accent: this.accent || '#1557FF',
+        ink: black ? '#fff' : this.ink, halo: black ? (a) => `rgba(0,0,0,${a})` : this.halo, top: tl.outro === 'tilt', journey: J,
+      });
+    }
     this.drawBranding(ctx, t, tl, k, opts);
     if (tl.stingStart != null && t >= tl.stingStart) drawSting(ctx, t - tl.stingStart, this.W, this.H);
   }
@@ -574,29 +582,6 @@ export class Overlay {
       ctx.globalAlpha = a;
       this.drawCityLabel(ctx, it.p, x0, y0, it.size, k, lm, it.pr.y);
     }
-    ctx.restore();
-  }
-
-  drawTotal(ctx, t, tl, k) {
-    const s0 = tl.statsStart - 0.9;
-    if (t < s0) return;
-    const p = clamp01((t - s0) / 1.3), a = smooth((t - s0) / 0.45), e = easeOutCubic(p);
-    const W = this.W, H = this.H;
-    const val = String(Math.round(tl.stats.km * e)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u2009');
-    ctx.save();
-    ctx.globalAlpha = a;
-    ctx.textAlign = 'center';
-    ctx.fillStyle = this.ink;
-    ctx.shadowColor = this.halo(0.45); ctx.shadowBlur = 10 * k;
-    const blur = (1 - a) * 6 * k;
-    if (blur > 0.3) ctx.filter = `blur(${blur}px)`;
-    ctx.font = `600 ${64 * k}px ${FONT}`;
-    const yT = tl.outro === 'tilt' ? H * 0.14 : H * 0.865;
-    ctx.fillText(val, W / 2, yT);
-    ctx.font = `600 ${15 * k}px ${FONT}`;
-    if ('letterSpacing' in ctx) ctx.letterSpacing = `${1.5 * k}px`;
-    ctx.globalAlpha = a * 0.8;
-    ctx.fillText('KM', W / 2, yT + 26 * k);
     ctx.restore();
   }
 
@@ -925,45 +910,6 @@ export class Overlay {
         ctx.fillText(l, x, y + 40 * k);
         ctx.letterSpacing = '0px';
       });
-    }
-    ctx.restore();
-  }
-
-  drawStats(ctx, t, tl, k) {
-    const s0 = tl.statsStart;
-    if (t < s0) return;
-    const p = clamp01((t - s0) / 0.85);
-    const a = smooth((t - s0) / 0.4);
-    const e = easeOutCubic(p);
-    const W = this.W, H = this.H;
-    const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u2009');
-    const cols = [
-      { v: tl.stats.places, l: 'PLACES', x: 0.158 },
-      { v: tl.stats.flights, l: 'FLIGHTS', x: 0.372 },
-      { v: tl.stats.countries, l: 'COUNTRIES', x: 0.585 },
-      { v: tl.stats.km, l: 'KM', x: 0.8 },
-    ];
-    ctx.save();
-    ctx.globalAlpha = a;
-    const blur = (1 - a) * 7 * k;
-    if (blur > 0.3) ctx.filter = `blur(${blur}px)`;
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#fff';
-    ctx.shadowColor = 'rgba(0,0,0,0.4)';
-    ctx.shadowBlur = 10 * k;
-    const top = tl.outro === 'tilt' ? H * 0.135 - H * 0.868 : 0; // cinematic: the globe fills the bottom
-    const yN = H * 0.868 + top + (1 - a) * 18 * k, yL = H * 0.884 + top + (1 - a) * 18 * k;
-    for (const c of cols) {
-      const val = Math.round(c.v * e);
-      ctx.font = `700 ${68 * k}px ${FONT}`;
-      if (c.l === 'KM') ctx.font = `700 ${54 * k}px ${FONT}`;
-      ctx.fillText(fmt(val), W * c.x, yN);
-      ctx.font = `600 ${16 * k}px ${FONT}`;
-      if ('letterSpacing' in ctx) ctx.letterSpacing = `${1.6 * k}px`;
-      ctx.globalAlpha = a * 0.85;
-      ctx.fillText(c.l, W * c.x, yL + 14 * k);
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-      ctx.globalAlpha = a;
     }
     ctx.restore();
   }
