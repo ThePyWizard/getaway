@@ -263,6 +263,8 @@ export function buildTimeline(trip, settings, countryByIso) {
       const span = Math.max(gc, distanceKm(w, so, e, no) * 0.8);
       // a recorded track is framed to its own size (they are often short: a ride, a hike)
       const cam = track ? { range: clamp(1.9 * span, 5, 1200) * 1000, tilt: mode === 'walk' ? 55 : 40 } : journeyCam(km, span, mode);
+      // with 3D relief the camera leans over, so the mountains stand up in profile
+      if (settings.relief) cam.tilt = Math.max(cam.tilt, mode === 'walk' ? 62 : 48);
       leg = { mode, km, H: 0, path, pending, dur: journeyDuration(km, mode, speed), ...cam };
       leg.arc = { M: path.M };
     }

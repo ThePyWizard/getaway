@@ -251,6 +251,14 @@ Under the **Opening title** box in the Options tab, *Ideas from your trip* shows
 - **Timing:** the end screen holds until it has fully played in plus about 1 s to read, then the "Made with Getaway" sting opens straight over it. Without the sting the screen holds as before.
 - **Code:** `js/endstats.js` (`END_STATS`, `drawEndStats()`), shared by the video and the cards.
 
+## 3D relief
+
+Look → **3D relief**: *Auto* (on for Journey, off for Recap, where the flights are seen from far away), *Off*, *On*, or *Bold* (mountains 1.6× taller).
+- Elevation comes from the free AWS Terrain Tiles (open data compiled by Mapzen from SRTM, GMTED2010, ETOPO1 and others; credited in the video's attribution). The sea floor is flattened to sea level.
+- With relief on, the camera leans further over on road and walking legs so the mountains stand up in profile. Where a ridge would block the view it leans back towards overhead just enough to see over it, and it never dips into a slope.
+- The route, the vehicle, the labels and the camera take their height from tiles loaded once for the trip, at fixed levels of detail, so a frame looks the same in the preview and in the export. An export waits for them.
+- Code: `js/terrain.js` (the tiles, the height lookup and Cesium's terrain provider); `setTerrain`, `_prepareTerrain` and `applyCamera` in `js/scene.js`.
+
 ## Vehicle lights at night
 
 On the **Midnight** and **Night lights** maps the vehicles light up (Options → **Vehicle lights**, on by itself for those maps; it can be switched on for any map):

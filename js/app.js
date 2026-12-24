@@ -171,8 +171,9 @@ function scheduleRebuild() { clearTimeout(rebuildTimer); rebuildTimer = setTimeo
 function rebuild() {
   ensureRoutes();
   const { W, H } = dims();
-  const settings = { ...state.settings, width: W, height: H, fovy: fovy(), routePalette: routePalette(state.settings.routeColor) };
+  const settings = { ...state.settings, width: W, height: H, fovy: fovy(), routePalette: routePalette(state.settings.routeColor), relief: terrainMode() !== 'off' };
   applyLook();
+  scene.setTerrain(terrainMode(), { rebuild: false });
   state.tl = buildTimeline(state.trip, settings, state.countryByIso);
   scene.buildTrip(state.tl, state.countryByIso, Math.min(W, H) / 1080);
   overlay.reset();
@@ -892,7 +893,26 @@ function bindStrips() {
   });
 }
 
+// 3D relief: Auto turns it on for Journey (close-up routes) and off for Recap (whole-globe flights)
+const terrainMode = () => { const v = state.settings.terrain || 'auto'; return v === 'auto' ? (state.settings.style === 'journey' ? 'on' : 'off') : v; };
+const TERRAIN_NAMES = { auto: 'Auto', off: 'Off', on: 'On', bold: 'Bold' };
+function bindTerrain() {
+  const sync = () => {
+    const v = state.settings.terrain || 'auto';
+    document.querySelectorAll('#terrainMode button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+    $('terrainName').textContent = v === 'auto' ? `Auto · ${terrainMode() === 'on' ? 'on' : 'off'} for ${state.settings.style === 'journey' ? 'Journey' : 'Recap'}` : TERRAIN_NAMES[v];
+  };
+  document.querySelectorAll('#terrainMode button').forEach((b) => b.addEventListener('click', () => {
+    state.settings.terrain = b.dataset.v; store.save(); sync(); rebuild();
+    if (ready()) { setPlaying(false); seek(state.t); }
+    if (terrainMode() !== 'off') toast('Loading the mountains…');
+  }));
+  scene.onTerrain = () => { if (!state.playing && state.tl) drawFrame(state.t, 0); };
+  syncTerrain = sync; sync();
+}
+let syncTerrain = () => {};
 function bindLook() {
+  bindTerrain();
   const s = state.settings;
   const grid = $('themes') || document.createElement('div'); // map styles now live in the preview's map picker
   grid.innerHTML = MAP_THEMES.map((th) => {
@@ -1666,6 +1686,7 @@ function setStyle(st) {
   markStyle();
   $('routeColorName').textContent = routeColorLabel(state.settings.routeColor);
   paintLineStyles(); paintLabels(); paintPulses(); repaintThemeDock(); paintPillGlobe(); paintThemeCards(); paintBackgrounds(); paintTitleCards(); paintEndCards();
+  syncTerrain();
   overlay.reset(); rebuild(); setPlaying(false); seek(ready() ? state.tl.legs[0]?.t1 ?? 1.6 : 1.6);
   toast(st === 'journey' ? 'Journey style: roads, ferries & vehicles' : 'Recap style: colourful flight arcs');
 }
@@ -1817,6 +1838,7 @@ async function runExport(opts = {}) {
     $('startRender').textContent = 'Cancel';
   }
   await scene.vehiclesForTrip({ settle: true }); // every picked vehicle is drawable before frame 1
+  await scene.terrainReady; // and the relief the route sits on
   scene.setResolutionScale(1);
   scene.setExportQuality(true);
   overlay.reset();
