@@ -279,13 +279,13 @@ export class GlobeScene {
     this._blendNight(set, h, lv);
   }
 
-  // Stops set to night: the Night lights map (city lights from space) laid over the chosen map,
+  // Stops set to night: the Midnight map laid over the chosen map,
   // as strong as the night amount, so day turns to night (or back) while travelling.
   _blendNight(day, h, lv) {
     const n = this.night || 0;
-    const nightTheme = themeOf('night');
+    const nightTheme = themeOf('dark'); // Midnight
     const prev = this.nightSet;
-    if (n <= 0.002 || this.theme.id === 'night') { if (prev) this._hideSet(prev); this._nightK = 0; return; }
+    if (n <= 0.002 || this.theme.id === 'dark') { if (prev) this._hideSet(prev); this._nightK = 0; return; }
     const set = this._themeSet(nightTheme, this.style === 'journey' ? 'journey' : 'recap');
     this.nightSet = set;
     // keep it above the day map (a map chosen later is added on top of the stack)
