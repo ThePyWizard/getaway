@@ -3,7 +3,8 @@
 // country fills and animated outlines. All animation is uniform-driven (no geometry
 // rebuilds per frame), which keeps every frame perfectly smooth.
 import { cameraAt, legState, arcPoint, activeLeg } from './timeline.js';
-import { VEHICLES, vehicleGlbUrl, shadowGlbUrl } from './models.js';
+import { vehicleGlbUrl, shadowGlbUrl } from './models.js';
+import { VEHICLE, DEFAULT_VEHICLE, glbUrl } from './vehicles.js';
 const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const easeOutBackS = (x) => { const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
 const easeInCubicS = (x) => x * x * x;
@@ -312,13 +313,9 @@ export class GlobeScene {
     this.vehicles3d = true;
     this.models = {};
     const opts = { upAxis: Cesium.Axis.Z, forwardAxis: Cesium.Axis.X, show: false, minimumPixelSize: 0, backFaceCulling: false };
-    const jobs = Object.keys(VEHICLES).map(async (mode) => {
-      try {
-        const m = await Cesium.Model.fromGltfAsync({ url: vehicleGlbUrl(mode), ...opts });
-        this._steadyModel(m, Cesium.Color.WHITE);
-        this.scene.primitives.add(m); this.models[mode] = m;
-      } catch (e) { console.warn('vehicle model failed', mode, e); }
-    });
+    this._vehJobs = new Map();
+    // each mode's default vehicle loads now; the others load when a trip picks them
+    const jobs = [...new Set(Object.values(DEFAULT_VEHICLE))].map((id) => this.ensureVehicle(id));
     jobs.push((async () => {
       try {
         this.shadowModel = await Cesium.Model.fromGltfAsync({ url: shadowGlbUrl(), ...opts });
@@ -328,6 +325,39 @@ export class GlobeScene {
     })());
     await Promise.all(jobs);
     this.scene.light = new Cesium.DirectionalLight({ direction: new Cesium.Cartesian3(0, 0, -1), intensity: 2.4 });
+  }
+
+  // Load one vehicle (catalogue id) once; resolves when it is added. Blender-made files are Y-up
+  // glTF, +X forward, in metres (scaled by their length); if one fails, the mode's code-built model.
+  ensureVehicle(id) {
+    const v = VEHICLE[id];
+    if (!v || !this._vehJobs) return Promise.resolve();
+    if (this._vehJobs.has(id)) return this._vehJobs.get(id);
+    const opts = { show: false, minimumPixelSize: 0, backFaceCulling: false };
+    const job = (async () => {
+      let m;
+      try { m = await Cesium.Model.fromGltfAsync({ ...opts, url: glbUrl(id), upAxis: Cesium.Axis.Y, forwardAxis: Cesium.Axis.X }); m.unitLen = v.len; }
+      catch (e) { console.warn('vehicle file failed', id, e); }
+      if (!m && v.built) {
+        try { m = await Cesium.Model.fromGltfAsync({ ...opts, url: vehicleGlbUrl(v.built), upAxis: Cesium.Axis.Z, forwardAxis: Cesium.Axis.X }); m.unitLen = 1; }
+        catch (e) { console.warn('built-in vehicle failed', id, e); }
+      }
+      if (!m) return;
+      this._steadyModel(m, Cesium.Color.WHITE);
+      this.scene.primitives.add(m); this.models[id] = m;
+      this.onVehicleLoaded?.(id);
+    })();
+    this._vehJobs.set(id, job);
+    return job;
+  }
+  // every vehicle the current trip shows; an export waits (settle) until each one can be drawn
+  async vehiclesForTrip({ settle = false } = {}) {
+    if (!this.tl || !this.vehicles3d) return;
+    const ids = [...new Set(this.tl.legs.map((l) => l.vehicle).filter(Boolean))];
+    await Promise.all(ids.map((id) => this.ensureVehicle(id)));
+    for (let i = 0; settle && i < 200 && !ids.every((id) => !this.models[id] || this.models[id].ready); i++) {
+      this.render(); await new Promise((r) => setTimeout(r, 25));
+    }
   }
 
   // Smooth playback: a Cesium Model rebuilds its draw commands (and, because of a Cesium quirk that
@@ -358,7 +388,7 @@ export class GlobeScene {
   }
 
   get vehiclesReady() {
-    return this.vehicles3d && Object.keys(VEHICLES).every((k) => this.models?.[k]);
+    return this.vehicles3d && Object.values(DEFAULT_VEHICLE).every((k) => this.models?.[k]);
   }
 
   _place(model, P, f, l, u, sx, sy, sz) {
@@ -454,7 +484,10 @@ export class GlobeScene {
     if (!pose) return;
     const { leg, ground, mode, p, grow, alpha } = pose;
     let { f } = pose;
-    const model = this.models[mode] || this.models.car;
+    // the picked vehicle, or the mode's default while it loads
+    let veh = VEHICLE[leg.vehicle]?.mode === mode ? VEHICLE[leg.vehicle] : VEHICLE[DEFAULT_VEHICLE[mode]];
+    if (!this.models[veh.id]?.ready) veh = VEHICLE[DEFAULT_VEHICLE[mode]];
+    const model = this.models[veh.id];
     if (!model) return;
     const C = Cesium.Cartesian3;
     const Pg = C.fromDegrees(p.lon, p.lat, 0);
@@ -469,12 +502,12 @@ export class GlobeScene {
     let P = C.fromDegrees(p.lon, p.lat, baseH);
     const toCam = C.normalize(C.subtract(cam, P, new C()), new C());
     if (C.dot(toCam, n) < -0.02 && !this.occluder.isPointVisible(P)) return;
-    const s = VEHICLES[mode].size * k * mpp(C.distance(cam, P)) * Math.max(grow, 0.001);
+    const s = veh.size * k * mpp(C.distance(cam, P)) * Math.max(grow, 0.001);
     let lift = 0.02 * s;
     if (mode === 'walk') lift += 0.05 * s * Math.abs(Math.sin(t * 9));
-    else if (ground && mode !== 'ferry') lift += 0.008 * s * Math.abs(Math.sin(t * 23));
+    else if (ground && mode !== 'ferry' && mode !== 'train') lift += 0.008 * s * Math.abs(Math.sin(t * 23));
     P = C.add(P, C.multiplyByScalar(n, lift, new C()), P);
-    const sa = s * clamp01(alpha); // fade = shrink (colour stays fixed, see _steadyModel)
+    const sa = s * clamp01(alpha) / (model.unitLen || 1); // fade = shrink (colour stays fixed, see _steadyModel)
     this._place(model, P, f, l, u, sa, sa, sa);
     model.show = alpha > 0.01;
     // soft shadow on the ground
@@ -544,6 +577,7 @@ export class GlobeScene {
   buildTrip(tl, countryByIso, scaleK) {
     this.clearTrip();
     this.tl = tl;
+    this.vehiclesForTrip();
     if (scaleK && scaleK !== this._outlineK) this.setVehicleOutline(this.outlineOn, scaleK);
     const journey = tl.style === 'journey';
     this.setStyle(tl.style);

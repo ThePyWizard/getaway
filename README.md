@@ -175,7 +175,14 @@ Map tiles from one zoom level look different from the next (Esri switches photo 
 - `js/overlay.js`: 2D layer with stars, halo, labels, plane, captions, title and stats
 - `js/paths.js`: transport modes, road/trail routing, ferry curves, even-spaced ground paths
 - `assets/brand/`: logo (horizontal, stacked, symbol), favicons, app icons (180/192/512 from the 1024 px master) and the web manifest. Brand colours: blue `#1557FF`, navy `#0A1F5C`, white `#FFFFFF`
-- `js/models.js`: the low-poly 3D vehicles, built in code and packed as glTF (no external model files)
+- `assets/vehicles3d/`: the 22 3D vehicles, about 70–220 KB each; `assets/vehicles/`: their picker tiles
+- `tools/blender/vehicles.py`: builds those vehicles in Blender from code, renders review images and exports the GLB files. Run it headless: `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/vehicles.py -- <outdir> airliner,sedan,ferry,van,scooter,hiker`, then copy the `.glb` files into `assets/vehicles3d/`. Models are in real metres, +X forward, Z up, origin on the ground; each is slimmed to about 6,500 triangles, then joined into one mesh (one draw call per material). Glass is built as separate panels lying on the body, so window edges stay clean
+- `tools/blender/fleet.py`: the wider fleet for the transport picker (cars, buses, trucks, tram, train, aircraft, helicopter, boats, bicycle), loaded by `vehicles.py`
+- `tools/blender/thumbs.py`: picker tiles, transparent 3/4 renders; resize them to 240 px into `assets/vehicles/<id>.png`
+- `js/vehicles.js`: the transport catalogue: categories, each vehicle's mode, on-screen size and real length. Vehicles load when a trip uses them; exports wait for them
+- `tools/blender/qa.py`: QA pass on the exported files: size, triangles, materials and mesh defects, plus hero, side, top and front renders (`Blender -b --factory-startup -P tools/blender/qa.py -- assets/vehicles3d <outdir>`)
+- `tools/vehicle-viewer.html`: rotate and zoom all six models in the browser (open it on the local server)
+- `js/models.js`: simpler vehicles built in code, used if a vehicle file fails to load
 - `js/sample-journey.js`: the itinerary read off Video-33813.mp4
 - `js/exporter.js`: WebCodecs H.264 + mp4-muxer
 - `data/countries.json`: Natural Earth admin-0 boundaries (50 m, plus 10 m for small countries)

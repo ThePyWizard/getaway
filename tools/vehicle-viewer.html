@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getaway · 3D vehicles</title>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
+<style>
+  :root { --bg: #15171b; --card: #1f2227; --line: #2c3037; --text: #eef0f3; --dim: #8e95a1; --blue: #1557FF; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 ui-sans-serif, -apple-system, "SF Pro Text", system-ui, sans-serif; }
+  header { padding: 28px 32px 8px; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--dim); font-size: 13.5px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; padding: 16px 32px 40px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; }
+  model-viewer { width: 100%; height: 300px; background: radial-gradient(120% 90% at 50% 25%, #3a4250, #1d2026 75%); --poster-color: transparent; }
+  .meta { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px 14px; gap: 10px; }
+  .meta b { font-size: 15px; }
+  .meta small { color: var(--dim); font-size: 12px; text-align: right; }
+  .views { display: flex; gap: 6px; padding: 0 16px 14px; }
+  .views button { flex: 1; background: #2a2e35; color: #cfd3da; border: 0; border-radius: 9px; padding: 7px 0; font: inherit; font-size: 12.5px; cursor: pointer; }
+  .views button:hover { background: #343943; color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>3D vehicles</h1>
+  <p>Drag to rotate · scroll or pinch to zoom · the views match the angles the video uses</p>
+</header>
+<div class="grid" id="grid"></div>
+<script type="module">
+  import { VEHICLES_LIST, VEHICLE_CATS } from '../js/vehicles.js';
+  const CAT = Object.fromEntries(VEHICLE_CATS.map((c) => [c.id, c.name]));
+  const V = VEHICLES_LIST.map((v) => [v.id, v.name, `${CAT[v.cat]} · ${v.len} m`]);
+  const VIEWS = { 'Front ¾': '135deg 68deg auto', 'From above': '115deg 25deg auto', Side: '180deg 85deg auto', Rear: '225deg 70deg auto' };
+  const grid = document.getElementById('grid');
+  for (const [id, name, use] of V) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <model-viewer src="../assets/vehicles3d/${id}.glb" alt="${name}" camera-controls auto-rotate auto-rotate-delay="1500"
+        rotation-per-second="18deg" camera-orbit="135deg 68deg auto" shadow-intensity="1" shadow-softness="0.8"
+        exposure="1.05" environment-image="neutral" interaction-prompt="none"></model-viewer>
+      <div class="meta"><b>${name}</b><small>${use}<br><span class="sz"></span></small></div>
+      <div class="views">${Object.keys(VIEWS).map((k) => `<button data-o="${VIEWS[k]}">${k}</button>`).join('')}</div>`;
+    const mv = card.querySelector('model-viewer');
+    card.querySelectorAll('[data-o]').forEach((b) => b.addEventListener('click', () => { mv.autoRotate = false; mv.cameraOrbit = b.dataset.o; }));
+    fetch(mv.getAttribute('src'), { method: 'HEAD' }).then((r) => { const n = +r.headers.get('content-length'); if (n) card.querySelector('.sz').textContent = `${Math.round(n / 1024)} KB`; });
+    grid.appendChild(card);
+  }
+</script>
+</body>
+</html>
