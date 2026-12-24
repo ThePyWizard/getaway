@@ -5,7 +5,7 @@ import { Overlay, loadFlag } from './overlay.js';
 import { buildTimeline, PALETTE, FOVY_DEG, INTROS, OUTROS } from './timeline.js';
 import { findCountry, distanceKm, prepareFeature } from './geo.js';
 import { exportMp4 } from './exporter.js';
-import { MODES, MODE_ORDER, defaultMode, routeKey, fetchRoute } from './paths.js';
+import { MODES, MODE_ORDER, defaultMode, routeKey, fetchRoute, trackFor, trackKey } from './paths.js';
 import { globeThumb, mapSwatch } from './globethumb.js';
 import { journeySample } from './sample-journey.js';
 import { getProject, saveProject, addRender } from './projects.js';
@@ -15,6 +15,8 @@ import { MAP_THEMES, themeOf, themeThumb, forStyle, ROUTE_PALETTES, ROUTE_SOLIDS
 import { drawLanding } from './overlay.js';
 import { TITLE_ANIMS, drawTitleAnim, titleAnimFor } from './titles.js';
 import { titleIdeas } from './titleideas.js';
+import { parseGpx } from './gpx.js';
+import { parseMapsLink, looksLikeMapsLink, isShortMapsLink, MODE_VEHICLE } from './gmaps.js';
 import { END_STATS, endStatsFor, endStatsSettle, drawEndStats } from './endstats.js';
 import { VEHICLE_CATS, VEHICLES_LIST, VEHICLE, vehicleFor, thumbUrl } from './vehicles.js';
 const DEFAULT_SETTINGS = {
@@ -455,7 +457,7 @@ async function ensureRoutes() {
         const a = stops[i - 1], b = stops[i];
         const km = distanceKm(a.lon, a.lat, b.lon, b.lat);
         const mode = MODES[b.mode] ? b.mode : defaultMode(km);
-        if (!MODES[mode].profile || km < 0.5) continue;
+        if (!MODES[mode].profile || km < 0.5 || trackFor(a, b)) continue; // recorded track: nothing to fetch
         const key = routeKey(a, b, mode);
         const r = b.route && b.route.key === key ? b.route : null;
         // done: a real road, or a confirmed "no road". An old/transient failure is retried
@@ -633,10 +635,13 @@ function setupSearch() {
   };
   input.addEventListener('focus', () => { bar.classList.add('focus'); if (document.querySelector('.pane.active')?.dataset.pane !== 'route') showPane('route'); });
   input.addEventListener('blur', () => { bar.classList.remove('focus'); setTimeout(close, 140); });
+  const takeLink = () => { const q = input.value.trim(); input.value = ''; bar.classList.remove('has-q'); close(); importMapsLink(q); };
+  input.addEventListener('paste', () => setTimeout(() => { if (looksLikeMapsLink(input.value)) takeLink(); }, 0));
   input.addEventListener('input', () => {
     clearTimeout(searchTimer);
     const q = input.value.trim();
     bar.classList.toggle('has-q', q.length > 0);
+    if (looksLikeMapsLink(q)) { box.innerHTML = '<div class="res-empty">Press Enter to add the places from this Google Maps link</div>'; box.classList.add('open'); return; }
     if (q.length < 2) { close(); return; }
     searchTimer = setTimeout(async () => {
       const seq = ++searchSeq;
@@ -656,6 +661,7 @@ function setupSearch() {
     }, 170);
   });
   input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && looksLikeMapsLink(input.value)) { e.preventDefault(); takeLink(); return; }
     if (e.key === 'ArrowDown') { activeRes = Math.min(activeRes + 1, lastResults.length - 1); highlight(); e.preventDefault(); }
     if (e.key === 'ArrowUp') { activeRes = Math.max(activeRes - 1, 0); highlight(); e.preventDefault(); }
     if (e.key === 'Enter' && box.classList.contains('open')) pick(activeRes);
@@ -1679,6 +1685,8 @@ function bindChrome() {
   });
   $('fileInput').addEventListener('change', async (e) => {
     const file = e.target.files[0]; if (!file) return;
+    e.target.value = '';
+    if (/\.gpx$/i.test(file.name) || /<gpx[\s>]/.test((await file.slice(0, 2000).text()))) { importGpx(await file.text(), file.name); return; }
     try {
       const j = JSON.parse(await file.text());
       if (!Array.isArray(j.stops)) throw new Error('expected { title, stops: [...] }');
@@ -1687,6 +1695,17 @@ function bindChrome() {
       rebuild(); toast(`Imported ${state.trip.stops.length} places`);
     } catch (err) { toast('Could not import: ' + err.message); }
     e.target.value = '';
+  });
+
+  // drop a GPX file anywhere on the editor
+  addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.items || [])].some((i) => i.kind === 'file')) { e.preventDefault(); document.body.classList.add('dropping'); } });
+  addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+  addEventListener('drop', async (e) => {
+    document.body.classList.remove('dropping');
+    const file = e.dataTransfer?.files?.[0]; if (!file) return;
+    e.preventDefault();
+    if (/\.gpx$/i.test(file.name)) importGpx(await file.text(), file.name);
+    else toast('Drop a .gpx file to import its route');
   });
 
   const z = $('zoom'); setRangeFill(z);
@@ -1902,31 +1921,116 @@ async function boot() {
   };
 }
 
-// Places typed on the home page ("Manila to Tokyo to Seoul"): look each one up and add it.
-async function addPendingPlaces(names) {
-  const missed = [];
+// ================= GPX IMPORT =================
+// Name for an unnamed point (a track's start/end/pause): the town it is in. Only these few stop
+// coordinates are looked up (BigDataCloud's free browser lookup); the track itself stays local.
+async function placeName(lat, lon) {
+  try {
+    const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`);
+    const j = await r.json();
+    return j.city || j.locality || j.principalSubdivision || '';
+  } catch (_) { return ''; }
+}
+async function importGpx(xml, fileName = 'route.gpx') {
+  let g;
+  try { g = parseGpx(xml); } catch (err) { toast('Could not read this GPX: ' + err.message); return; }
+  if (!g.stops.length) { toast('No places found in this GPX'); return; }
+  const n = state.trip.stops.length;
+  const replace = !n || confirm(`Replace your ${n} place${n > 1 ? 's' : ''} with the route from ${fileName}?\n\nCancel adds it after them instead.`);
   $('routeStatus').hidden = false;
-  for (let i = 0; i < names.length; i++) {
-    $('routeStatus').textContent = `Finding places… ${i + 1} / ${names.length}: ${names[i]}`;
+  const stops = [];
+  for (let i = 0; i < g.stops.length; i++) {
+    const p = g.stops[i];
+    $('routeStatus').textContent = `Reading ${fileName}… ${i + 1} / ${g.stops.length}`;
+    const s = { name: p.name, lat: p.lat, lon: p.lon, cc: '', country: '' };
+    const f = state.countries ? findCountry(state.countries, s.lon, s.lat) : null;
+    if (f && f.properties.iso && f.properties.iso !== '-99') { s.cc = f.properties.iso.toUpperCase(); s.country = f.properties.name; }
+    if (!s.name) s.name = (await placeName(s.lat, s.lon)) || (i === 0 ? 'Start' : i === g.stops.length - 1 ? 'Finish' : `Stop ${i + 1}`);
+    stops.push(s);
+  }
+  $('routeStatus').hidden = true;
+  if (replace) state.trip.stops = [];
+  const before = state.trip.stops.length;
+  state.trip.stops.push(...stops);
+  // each leg follows its recorded track, travelled the way the file suggests
+  g.legs.forEach((leg, k) => {
+    const a = stops[k], b = stops[k + 1];
+    if (!leg) return;
+    b.mode = leg.mode; b.vehicle = leg.vehicle; b.modeSet = true;
+    b.route = { key: trackKey(a, b), coords: leg.coords, km: leg.km, track: true };
+  });
+  if (replace && !state.trip.title && g.title) { state.trip.title = g.title; $('title').value = g.title; }
+  const tracked = g.legs.filter(Boolean).length;
+  if (tracked && state.settings.style !== 'journey') setStyle('journey'); // tracks are drawn in Journey style
+  store.save(); rebuild(); ensureRoutes();
+  const km = g.legs.reduce((s, l) => s + (l ? l.km : 0), 0);
+  toast(`Imported ${stops.length} places${tracked ? ` · ${Math.round(km).toLocaleString('en-US')} km of track` : ''}`);
+  const l = state.tl?.legs[Math.max(0, before - 1)];
+  if (l) { seek(Math.max(0, l.t0 - 0.2)); setPlaying(true); }
+}
+
+// Places typed on the home page ("Manila to Tokyo to Seoul"): look each one up and add it.
+// Places to add in order: typed names from the home page, or places read from a Google Maps link
+// ({ name, q, lat?, lon?, mode? }: exact coordinates when the link has them, else looked up).
+async function addPendingPlaces(items, { replace = false } = {}) {
+  const missed = [];
+  if (replace) state.trip.stops = [];
+  const before = state.trip.stops.length;
+  $('routeStatus').hidden = false;
+  for (let i = 0; i < items.length; i++) {
+    const it = typeof items[i] === 'string' ? { name: items[i], q: items[i] } : items[i];
+    const label = it.name || it.q;
+    $('routeStatus').textContent = `Finding places… ${i + 1} / ${items.length}: ${label}`;
     try {
-      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(names[i])}&count=1&language=en&format=json`);
-      const res = (await r.json()).results?.[0];
-      if (!res) { missed.push(names[i]); continue; }
-      const s = { name: res.name, lat: res.latitude, lon: res.longitude, cc: res.country_code, country: res.country };
+      let s;
+      if (Number.isFinite(it.lat) && Number.isFinite(it.lon)) {
+        s = { name: it.name || '', lat: it.lat, lon: it.lon, cc: '', country: '' };
+        if (!s.name) s.name = (await placeName(s.lat, s.lon)) || `Stop ${i + 1}`;
+      } else {
+        // the whole text first ("Porto, Portugal"), then just the place name
+        let res = null;
+        for (const q of [...new Set([it.q, it.name].filter(Boolean))]) {
+          const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=en&format=json`);
+          res = (await r.json()).results?.[0];
+          if (res) break;
+        }
+        if (!res) { missed.push(label); continue; }
+        s = { name: res.name, lat: res.latitude, lon: res.longitude, cc: res.country_code, country: res.country };
+      }
       const f = findCountry(state.countries, s.lon, s.lat);
       if (f && f.properties.iso && f.properties.iso !== '-99') { s.cc = f.properties.iso; s.country = f.properties.name; }
       s.cc = (s.cc || '').toUpperCase();
       const prev = state.trip.stops[state.trip.stops.length - 1];
-      if (prev && Math.abs(prev.lat - s.lat) < 1e-4 && Math.abs(prev.lon - s.lon) < 1e-4) continue;
-      if (prev && state.settings.style === 'journey') s.mode = defaultMode(distanceKm(prev.lon, prev.lat, s.lon, s.lat));
+      if (prev && distanceKm(prev.lon, prev.lat, s.lon, s.lat) < 1.5) continue; // already there
+      if (prev && state.settings.style === 'journey') {
+        const mv = MODE_VEHICLE[it.mode];
+        if (mv) Object.assign(s, mv, { modeSet: true });
+        else s.mode = defaultMode(distanceKm(prev.lon, prev.lat, s.lon, s.lat));
+      }
       state.trip.stops.push(s);
-    } catch (_) { missed.push(names[i]); }
+    } catch (_) { missed.push(label); }
   }
   project.pending = null;
   $('routeStatus').hidden = true;
-  rebuild();
-  if (ready()) { seek(0); overlay.reset(); setPlaying(true); }
-  toast(missed.length ? `Couldn't find: ${missed.join(', ')}. Add them with the bar below` : `${state.trip.stops.length} places added`);
+  store.save(); rebuild(); ensureRoutes();
+  if (ready()) {
+    const l = before ? state.tl.legs[before - 1] : null;
+    if (l) seek(Math.max(0, l.t0 - 0.2)); else { seek(0); overlay.reset(); }
+    setPlaying(true);
+  }
+  const added = state.trip.stops.length - before;
+  toast(missed.length ? `Couldn't find: ${missed.join(', ')}. Add them with the bar below` : `${added} place${added === 1 ? '' : 's'} added`);
+}
+
+// A Google Maps link pasted into the search bar: add its places (a route replaces nothing,
+// it goes after the current stops).
+function importMapsLink(text) {
+  if (isShortMapsLink(text)) { toast('Short share links can’t be read. Open it, then copy the full link from the address bar'); return true; }
+  const g = parseMapsLink(text);
+  if (!g) { toast('No places found in this Google Maps link'); return true; }
+  if (g.kind === 'dir' && state.settings.style !== 'journey' && g.mode !== 'plane') setStyle('journey');
+  addPendingPlaces(g.stops.map((p) => ({ ...p, mode: g.mode })));
+  return true;
 }
 
 if (project) boot().catch((e) => {

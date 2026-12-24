@@ -251,6 +251,22 @@ Under the **Opening title** box in the Options tab, *Ideas from your trip* shows
 - **Timing:** the end screen holds until it has fully played in plus about 1 s to read, then the "Made with Getaway" sting opens straight over it. Without the sting the screen holds as before.
 - **Code:** `js/endstats.js` (`END_STATS`, `drawEndStats()`), shared by the video and the cards.
 
+## Importing routes
+
+**GPX files** (Strava, Garmin, Komoot, AllTrails, Wikiloc…): drop a `.gpx` file on the editor, or use the route menu → **Import GPX or JSON…**.
+- **Stops:** named waypoints in the order the track passes them; otherwise the start and end of each track and every place the recording paused for 30 min or more. Stops closer than 300 m along the track are merged (40 at most).
+- **Route:** each leg follows the recorded track, not a road route, framed to its own size. A loop (ending where it began) works too. If a stop is moved, that leg goes back to normal routing.
+- **How it was travelled:** the file's activity type (hiking, cycling, driving, sailing…), else the average moving speed (walk under 7 km/h, bicycle under 25 km/h, otherwise car), else its length.
+- **Names:** waypoint names, else the nearest town. Only those few stop coordinates are looked up (BigDataCloud's free browser lookup); the track itself never leaves the browser.
+- Imported tracks switch the video to Journey style, where routes are drawn on the ground.
+
+**Google Maps links:**
+- Paste a Google Maps directions or place link into the place search bar and press Enter: its places are added after the current ones.
+- Or replace `google.com` in the link with this site's address, e.g. `<site>/maps/dir/Manila/Tokyo/Seoul`. It opens a new project with those places (`go.html`, via the rewrites in `vercel.json`; `serve.py` does the same locally).
+- Links copied from Google's address bar carry exact coordinates and the travel mode (driving, cycling, walking, transit), which are kept. Typed links are looked up by name.
+- Short share links (`maps.app.goo.gl/…`) only redirect on Google's side and can't be read: open the link, then copy the full address.
+- **Code:** `js/gpx.js`, `js/gmaps.js`.
+
 ## Changing a stop's place
 
 Click a stop in the Route tab (or its ⇄ button on hover) to open a card beside it with a search.

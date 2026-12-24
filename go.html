@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Opening your route… · Getaway</title>
+<meta name="robots" content="noindex" />
+<link rel="icon" href="/assets/brand/getaway-favicon.svg" type="image/svg+xml" />
+<style>
+  html, body { height: 100%; margin: 0; background: #0b0d12; color: #e8ebf0; font: 600 17px/1.4 Inter, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  body { display: grid; place-items: center; text-align: center; }
+  .pin { width: 46px; height: 46px; margin: 0 auto 16px; border-radius: 50% 50% 50% 0; background: #1557FF; transform: rotate(-45deg); animation: hop 1s ease-in-out infinite; }
+  @keyframes hop { 50% { transform: rotate(-45deg) translate(5px, -5px); } }
+  small { display: block; color: #8b919c; font-weight: 500; margin-top: 6px; }
+  a { color: #84BDFF; }
+</style>
+</head>
+<body>
+<div id="msg"><div class="pin"></div>Opening your route in Getaway…</div>
+<script type="module">
+  // Any Google Maps path on this site (/maps/dir/Manila/Tokyo/Seoul, /maps/place/…, ?api=1 links,
+  // also /www.google.com/maps/…) becomes a new project with those places, then opens the editor.
+  import { parseMapsLink } from '/js/gmaps.js';
+  import { createProject } from '/js/projects.js';
+  const msg = document.getElementById('msg');
+  const fail = (why) => { msg.innerHTML = `${why}<small><a href="/home.html">Start a trip by hand</a></small>`; };
+  try {
+    const path = location.pathname.slice(location.pathname.indexOf('/maps/'));
+    const g = parseMapsLink('https://www.google.com' + path + location.search + location.hash);
+    if (!g || !g.stops.length) fail('No places found in this link.');
+    else {
+      const names = g.stops.map((p) => p.name || p.q);
+      const name = names.length > 1 ? `${names[0]} → ${names[names.length - 1]}` : `Trip to ${names[0]}`;
+      const style = g.kind === 'dir' && g.mode !== 'plane' ? 'journey' : 'recap';
+      const id = createProject({ name, pending: g.stops.map((p) => ({ ...p, mode: g.mode })), settings: { style } });
+      location.replace(`/editor.html?p=${encodeURIComponent(id)}`);
+    }
+  } catch (e) { fail('Could not open this link.'); }
+</script>
+</body>
+</html>

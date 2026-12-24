@@ -4,7 +4,7 @@ import {
   R_M, toVec, toLonLat, slerp, angleBetween, distanceKm, sphericalMean, featureContains,
   clamp, clamp01, lerp, smooth, easeInOutSine, easeInOutCubic,
 } from './geo.js';
-import { MODES, makePath, pathPoint, ferryCoords, straightCoords, routeKey, defaultMode } from './paths.js';
+import { MODES, makePath, pathPoint, ferryCoords, straightCoords, routeKey, defaultMode, trackFor } from './paths.js';
 
 export const PALETTE = [
   '#5AA9FF', // light blue
@@ -224,9 +224,10 @@ export function buildTimeline(trip, settings, countryByIso) {
   for (let i = 0; i < stops.length - 1; i++) {
     const a = places[stopPlace[i]], b = places[stopPlace[i + 1]];
     const gc = distanceKm(a.lon, a.lat, b.lon, b.lat);
-    if (gc < 0.5) continue;
-    const aV = toVec(a.lon, a.lat), bV = toVec(b.lon, b.lat);
     const stopB = stops[i + 1];
+    const track = journey ? trackFor(stops[i], stopB) : null; // recorded GPX track (a loop may end where it began)
+    if (gc < 0.5 && !(track && track.km >= 0.5)) continue;
+    const aV = toVec(a.lon, a.lat), bV = toVec(b.lon, b.lat);
     const mode = journey ? (MODES[stopB.mode] ? stopB.mode : defaultMode(gc)) : 'plane';
     let leg;
     if (mode === 'plane') {
@@ -251,15 +252,18 @@ export function buildTimeline(trip, settings, countryByIso) {
     } else {
       let coords = null, pending = false;
       const r = stopB.route;
-      if (mode === 'ferry') coords = ferryCoords(a, b);
+      if (track) coords = track.coords; // the recorded GPX track
+      else if (mode === 'ferry') coords = ferryCoords(a, b);
       else if (r && r.key === routeKey(a, b, mode) && r.coords?.length > 1) coords = r.coords;
       // no road to fetch (a train runs straight between stations), or a road still loading
       else { coords = straightCoords(a, b); pending = !!MODES[mode].profile && !(r && r.key === routeKey(a, b, mode) && r.failed); }
       const path = makePath(coords);
-      const km = mode !== 'ferry' && r && r.key === routeKey(a, b, mode) && r.km ? r.km : path.km;
+      const km = track ? track.km : mode !== 'ferry' && r && r.key === routeKey(a, b, mode) && r.km ? r.km : path.km;
       const [w, so, e, no] = path.bbox;
       const span = Math.max(gc, distanceKm(w, so, e, no) * 0.8);
-      leg = { mode, km, H: 0, path, pending, dur: journeyDuration(km, mode, speed), ...journeyCam(km, span, mode) };
+      // a recorded track is framed to its own size (they are often short: a ride, a hike)
+      const cam = track ? { range: clamp(1.9 * span, 5, 1200) * 1000, tilt: mode === 'walk' ? 55 : 40 } : journeyCam(km, span, mode);
+      leg = { mode, km, H: 0, path, pending, dur: journeyDuration(km, mode, speed), ...cam };
       leg.arc = { M: path.M };
     }
     Object.assign(leg, {
@@ -511,6 +515,7 @@ function rawCameraJourney(tl, t) {
   const outroFrom = () => {
     const last = legs[legs.length - 1];
     const b = places[last ? last.b : tl.stopPlace[0]];
+    if (!b) return pFirst; // no places yet
     return { lon: b.lon, lat: b.lat, range: last ? last.range : pFirst.range, tilt: last ? last.tilt : pFirst.tilt, heading: 0 };
   };
   if (t >= tl.outroStart) {

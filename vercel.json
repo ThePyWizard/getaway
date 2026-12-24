@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/maps/:path*", "destination": "/go.html" },
+    { "source": "/:host/maps/:path*", "destination": "/go.html" }
+  ]
+}

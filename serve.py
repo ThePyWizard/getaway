@@ -11,6 +11,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
     def log_message(self, *a):
         pass
+    def do_GET(self):
+        # same rewrite as vercel.json: Google Maps paths open go.html (it reads the address itself)
+        if '/maps/' in self.path.split('?')[0]:
+            self.path = '/go.html'
+        return super().do_GET()
 
 socketserver.TCPServer.allow_reuse_address = True
 with socketserver.TCPServer(("127.0.0.1", PORT), Handler) as httpd:

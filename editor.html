@@ -79,7 +79,7 @@
           <hr />
           <button data-act="sample">Load sample: world recap</button>
           <button data-act="sampleJourney">Load sample: Philippines journey</button>
-          <button data-act="import">Import JSON…</button>
+          <button data-act="import">Import GPX or JSON…</button>
           <button data-act="copy">Copy trip as JSON</button>
           <hr />
           <button data-act="clear" class="danger">Clear all places</button>
@@ -370,7 +370,7 @@
 </div>
 
 <div class="toast" id="toast" hidden></div>
-<input id="fileInput" type="file" accept="application/json" hidden />
+<input id="fileInput" type="file" accept=".gpx,.json,application/gpx+xml,application/json" hidden />
 <div id="credits" hidden></div>
 <script type="module" src="js/app.js"></script>
 </body>

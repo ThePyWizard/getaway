@@ -17,7 +17,7 @@ export const defaultMode = (km) => (km > 300 ? 'plane' : 'car');
 const R_KM = 6371.0088;
 
 // Douglas–Peucker in local equirectangular metres; keeps routes small enough to store.
-function simplify(coords, tolM) {
+export function simplify(coords, tolM) {
   if (coords.length < 3) return coords;
   const lat0 = (coords[0][1] * Math.PI) / 180, kx = Math.cos(lat0) * 111320, ky = 110540;
   const P = coords.map(([x, y]) => [x * kx, y * ky]);
@@ -36,6 +36,11 @@ function simplify(coords, tolM) {
   }
   return coords.filter((_, i) => keep[i]);
 }
+
+// A recorded track (GPX import) for the leg a → b, kept on stop b: it is used for every ground
+// mode instead of fetching a road, and only while both ends stay where they were.
+export const trackKey = (a, b) => `${a.lat.toFixed(4)},${a.lon.toFixed(4)}>${b.lat.toFixed(4)},${b.lon.toFixed(4)}:track`;
+export const trackFor = (a, b) => (b.route?.track && b.route.key === trackKey(a, b) && b.route.coords?.length > 1 ? b.route : null);
 
 export function routeKey(a, b, mode) {
   const p = MODES[mode]?.profile || mode;
