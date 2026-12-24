@@ -16,6 +16,7 @@ import { drawLanding } from './overlay.js';
 import { TITLE_ANIMS, drawTitleAnim, titleAnimFor } from './titles.js';
 import { titleIdeas } from './titleideas.js';
 import { parseGpx } from './gpx.js';
+import { seaRoute } from './searoute.js';
 import { parseMapsLink, looksLikeMapsLink, isShortMapsLink, MODE_VEHICLE } from './gmaps.js';
 import { END_STATS, endStatsFor, endStatsSettle, drawEndStats } from './endstats.js';
 import { VEHICLE_CATS, VEHICLES_LIST, VEHICLE, vehicleFor, thumbUrl } from './vehicles.js';
@@ -172,9 +173,8 @@ function scheduleRebuild() { clearTimeout(rebuildTimer); rebuildTimer = setTimeo
 function rebuild() {
   ensureRoutes();
   const { W, H } = dims();
-  const settings = { ...state.settings, width: W, height: H, fovy: fovy(), routePalette: routePalette(state.settings.routeColor), relief: terrainMode() !== 'off' };
+  const settings = { ...state.settings, width: W, height: H, fovy: fovy(), routePalette: routePalette(state.settings.routeColor) };
   applyLook();
-  scene.setTerrain(terrainMode(), { rebuild: false });
   state.tl = buildTimeline(state.trip, settings, state.countryByIso);
   scene.buildTrip(state.tl, state.countryByIso, Math.min(W, H) / 1080);
   overlay.reset();
@@ -540,7 +540,27 @@ function openModeMenu(anchor, stopIdx) {
 // gentle on the free routing service). Results are stored on the stop, so exports never wait.
 let routing = false, waitFor = null;
 const routeTries = new Map(), routeRetryAt = new Map(), routeGaveUp = new Set();
+// Ferry legs follow the sea (searoute.js: worked out here, no server), charted once per leg.
+function ensureSeaRoutes() {
+  if (state.settings.style !== 'journey' || !state.countries) return false;
+  let changed = false;
+  const stops = state.trip.stops;
+  for (let i = 1; i < stops.length; i++) {
+    const a = stops[i - 1], b = stops[i];
+    const km = distanceKm(a.lon, a.lat, b.lon, b.lat);
+    const mode = MODES[b.mode] ? b.mode : defaultMode(km);
+    if (mode !== 'ferry' || km < 0.5 || trackFor(a, b)) continue;
+    const key = routeKey(a, b, 'ferry');
+    if (b.route && b.route.key === key) continue;
+    const r = seaRoute(a, b, state.countries);
+    b.route = r ? { key, coords: r.coords.map((p) => [+p[0].toFixed(4), +p[1].toFixed(4)]), km: +r.km.toFixed(1), sea: true } : { key, failed: true, noRoad: true };
+    if (!r) toast(`No way by sea to ${b.name}: drawn as an arc`);
+    changed = true;
+  }
+  return changed;
+}
 async function ensureRoutes() {
+  if (ensureSeaRoutes()) { store.save(); clearTimeout(rebuildTimer); rebuildTimer = setTimeout(rebuild, 30); }
   if (routing || state.settings.style !== 'journey') return;
   routing = true; waitFor = null;
   try {
@@ -974,26 +994,7 @@ function bindStrips() {
   });
 }
 
-// 3D relief: Auto turns it on for Journey (close-up routes) and off for Recap (whole-globe flights)
-const terrainMode = () => { const v = state.settings.terrain || 'auto'; return v === 'auto' ? (state.settings.style === 'journey' ? 'on' : 'off') : v; };
-const TERRAIN_NAMES = { auto: 'Auto', off: 'Off', on: 'On', bold: 'Bold' };
-function bindTerrain() {
-  const sync = () => {
-    const v = state.settings.terrain || 'auto';
-    document.querySelectorAll('#terrainMode button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
-    $('terrainName').textContent = v === 'auto' ? `Auto · ${terrainMode() === 'on' ? 'on' : 'off'} for ${state.settings.style === 'journey' ? 'Journey' : 'Recap'}` : TERRAIN_NAMES[v];
-  };
-  document.querySelectorAll('#terrainMode button').forEach((b) => b.addEventListener('click', () => {
-    state.settings.terrain = b.dataset.v; store.save(); sync(); rebuild();
-    if (ready()) { setPlaying(false); seek(state.t); }
-    if (terrainMode() !== 'off') toast('Loading the mountains…');
-  }));
-  scene.onTerrain = () => { if (!state.playing && state.tl) drawFrame(state.t, 0); };
-  syncTerrain = sync; sync();
-}
-let syncTerrain = () => {};
 function bindLook() {
-  bindTerrain();
   const s = state.settings;
   const grid = $('themes') || document.createElement('div'); // map styles now live in the preview's map picker
   grid.innerHTML = MAP_THEMES.map((th) => {
@@ -1767,7 +1768,6 @@ function setStyle(st) {
   markStyle();
   $('routeColorName').textContent = routeColorLabel(state.settings.routeColor);
   paintLineStyles(); paintLabels(); paintPulses(); repaintThemeDock(); paintPillGlobe(); paintThemeCards(); paintBackgrounds(); paintTitleCards(); paintEndCards();
-  syncTerrain();
   overlay.reset(); rebuild(); setPlaying(false); seek(ready() ? state.tl.legs[0]?.t1 ?? 1.6 : 1.6);
   toast(st === 'journey' ? 'Journey style: roads, ferries & vehicles' : 'Recap style: colourful flight arcs');
 }
@@ -1919,7 +1919,6 @@ async function runExport(opts = {}) {
     $('startRender').textContent = 'Cancel';
   }
   await scene.vehiclesForTrip({ settle: true }); // every picked vehicle is drawable before frame 1
-  await scene.terrainReady; // and the relief the route sits on
   scene.setResolutionScale(1);
   scene.setExportQuality(true);
   overlay.reset();
@@ -1999,6 +1998,18 @@ async function boot() {
     if (iso && iso !== '-99' && !state.countryByIso.has(iso)) state.countryByIso.set(iso, f);
   }
   for (const s of state.trip.stops) if (!s.country && state.countryByIso.get(s.cc)) s.country = state.countryByIso.get(s.cc).properties.name;
+  // a transport not picked by hand is always the default for the distance: put back any that
+  // aren't (a test build's Voyage / Hike trip types saved ferries and walks on every leg)
+  let healed = 0;
+  state.trip.stops.forEach((s, i) => {
+    if (i === 0 || s.modeSet || !s.mode) return;
+    const p = state.trip.stops[i - 1], m = defaultMode(distanceKm(p.lon, p.lat, s.lon, s.lat));
+    if (s.mode !== m) { s.mode = m; delete s.vehicle; healed++; }
+  });
+  if (state.settings.tripType) { delete state.settings.tripType; healed++; }
+  if (state.settings.timing) { delete state.settings.timing; healed++; }
+  for (const s of state.trip.stops) if ('dur' in s) { delete s.dur; healed++; }
+  if (healed) store.save();
   $('tripName').value = project.name || 'Untitled trip';
   document.title = `${$('tripName').value} · Getaway`;
   $('tripName').addEventListener('input', () => (document.title = `${$('tripName').value || 'Untitled trip'} · Getaway`));

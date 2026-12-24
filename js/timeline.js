@@ -253,7 +253,7 @@ export function buildTimeline(trip, settings, countryByIso) {
       let coords = null, pending = false;
       const r = stopB.route;
       if (track) coords = track.coords; // the recorded GPX track
-      else if (mode === 'ferry') coords = ferryCoords(a, b);
+      else if (mode === 'ferry') coords = r && r.key === routeKey(a, b, mode) && r.coords?.length > 1 ? r.coords : ferryCoords(a, b); // charted sea route (searoute.js), else a gentle arc
       else if (r && r.key === routeKey(a, b, mode) && r.coords?.length > 1) coords = r.coords;
       // no road to fetch (a train runs straight between stations), or a road still loading
       else { coords = straightCoords(a, b); pending = !!MODES[mode].profile && !(r && r.key === routeKey(a, b, mode) && r.failed); }
@@ -263,8 +263,6 @@ export function buildTimeline(trip, settings, countryByIso) {
       const span = Math.max(gc, distanceKm(w, so, e, no) * 0.8);
       // a recorded track is framed to its own size (they are often short: a ride, a hike)
       const cam = track ? { range: clamp(1.9 * span, 5, 1200) * 1000, tilt: mode === 'walk' ? 55 : 40 } : journeyCam(km, span, mode);
-      // with 3D relief the camera leans over, so the mountains stand up in profile
-      if (settings.relief) cam.tilt = Math.max(cam.tilt, mode === 'walk' ? 62 : 48);
       leg = { mode, km, H: 0, path, pending, dur: journeyDuration(km, mode, speed), ...cam };
       leg.arc = { M: path.M };
     }

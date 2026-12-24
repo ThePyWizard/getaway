@@ -12,7 +12,6 @@ const SHADOW_ALPHA = 0.5;
 const AMBIENT = 1.6;
 import { clamp01, smooth, toVec, toLonLat, slerp } from './geo.js';
 import { themeOf, forStyle, LINE_STYLE_IDS } from './themes.js';
-import { terrain, groundAt, cameraGroundAt, prepareTerrain, makeTerrainProvider, TERRAIN_HOST } from './terrain.js';
 
 
 // Route line. lstyle: 0 line, 1 neon, 2 progress (light/colour bands), 3 contrail, 4 dashed.
@@ -138,7 +137,7 @@ export class GlobeScene {
     // tile servers are HTTP/2: allow many parallel requests so export isn't network-bound
     Cesium.RequestScheduler.maximumRequests = 200;
     Cesium.RequestScheduler.maximumRequestsPerServer = 64;
-    for (const host of ['server.arcgisonline.com:443', 'services.arcgisonline.com:443', 'gibs.earthdata.nasa.gov:443', TERRAIN_HOST]) {
+    for (const host of ['server.arcgisonline.com:443', 'services.arcgisonline.com:443', 'gibs.earthdata.nasa.gov:443']) {
       Cesium.RequestScheduler.requestsByServer[host] = 64;
     }
     // Imagery comes from the map theme (js/themes.js); each theme's layers are built on first use.
@@ -190,10 +189,6 @@ export class GlobeScene {
     await this._loadVehicles();
     await Cesium.GroundPrimitive.initializeTerrainHeights();
     await Cesium.GroundPolylinePrimitive.initializeTerrainHeights();
-    // country fills and outlines are volumes sized from Cesium's table of real mountain heights:
-    // make room for Bold relief (heights × 1.6)
-    const A = Cesium.ApproximateTerrainHeights;
-    if (A?._terrainHeights) for (const v of Object.values(A._terrainHeights)) if (v[1] > 0) v[1] *= 1.65;
   }
 
   get canvas() { return this.scene.canvas; }
@@ -553,7 +548,7 @@ export class GlobeScene {
     const cam = this.scene.camera.positionWC;
     const k = Math.min(this.W, this.H) / 1080;
     const mpp = (d) => (2 * d * Math.tan(this.fovy / 2)) / this.H;
-    const baseH = (ground ? 8 : p.h + 30) + groundAt(p.lon, p.lat);
+    const baseH = ground ? 8 : p.h + 30;
     let P = C.fromDegrees(p.lon, p.lat, baseH);
     const toCam = C.normalize(C.subtract(cam, P, new C()), new C());
     if (C.dot(toCam, n) < -0.02 && !this.occluder.isPointVisible(P)) return;
@@ -571,7 +566,7 @@ export class GlobeScene {
     const sh = this.shadowModel;
     if (sh && alpha > 0.01) {
       let shA, sx, sy;
-      const G = C.fromDegrees(p.lon, p.lat, 8 + groundAt(p.lon, p.lat));
+      const G = C.fromDegrees(p.lon, p.lat, 8);
       if (ground) {
         shA = 0.75 * alpha; sx = mode === 'walk' ? 0.22 * s : 0.58 * s; sy = mode === 'walk' ? 0.16 * s : 0.3 * s;
       } else {
@@ -631,41 +626,9 @@ export class GlobeScene {
     });
   }
 
-  // 3D relief: 'off', 'on' or 'bold' (heights × 1.6). The trip is rebuilt once its tiles are in.
-  setTerrain(mode, { rebuild = true } = {}) {
-    const on = mode === 'on' || mode === 'bold', scale = mode === 'bold' ? 1.6 : 1;
-    if (on === terrain.on && scale === terrain.scale && this._terrainSet) return;
-    this._terrainSet = true;
-    terrain.on = on; terrain.scale = scale;
-    this._terrainProvs ||= {};
-    this.scene.globe.terrainProvider = on ? (this._terrainProvs[scale] ||= makeTerrainProvider(Cesium, scale)) : new Cesium.EllipsoidTerrainProvider();
-    if (rebuild && this._tripArgs) this.buildTrip(...this._tripArgs);
-  }
-
-  // load the relief the trip sits on, then rebuild its geometry at those heights (once)
-  _prepareTerrain(tl) {
-    if (!terrain.on) { this.terrainReady = Promise.resolve(); return; }
-    const pts = [], cam = [];
-    for (const p of tl.places) { pts.push([p.lon, p.lat]); cam.push([p.lon, p.lat]); }
-    for (const leg of tl.legs) {
-      const M = leg.arc.M, step = Math.max(1, Math.floor(M / 400));
-      for (let j = 0; j <= M; j += step) {
-        const p = arcPoint(leg, j / M);
-        if (leg.path) pts.push([p.lon, p.lat]);
-        if (j % (step * 4) === 0) cam.push([p.lon, p.lat]);
-      }
-    }
-    const myTl = tl;
-    this.terrainReady = prepareTerrain(pts, cam).then((fresh) => {
-      if (fresh && this.tl === myTl && this._tripArgs) { this._terrainRebuild = true; this.buildTrip(...this._tripArgs); this._terrainRebuild = false; this.onTerrain?.(); }
-    });
-  }
-
   buildTrip(tl, countryByIso, scaleK) {
     this.clearTrip();
     this.tl = tl;
-    this._tripArgs = [tl, countryByIso, scaleK];
-    if (!this._terrainRebuild) this._prepareTerrain(tl);
     this.vehiclesForTrip();
     if (scaleK && scaleK !== this._outlineK) this.setVehicleOutline(this.outlineOn, scaleK);
     const journey = tl.style === 'journey';
@@ -680,7 +643,7 @@ export class GlobeScene {
       const positions = [];
       for (let j = 0; j <= M; j++) {
         const p = arcPoint(leg, j / M);
-        positions.push(Cesium.Cartesian3.fromDegrees(p.lon, p.lat, p.h + (leg.path ? 8 : 30) + groundAt(p.lon, p.lat)));
+        positions.push(Cesium.Cartesian3.fromDegrees(p.lon, p.lat, p.h + (leg.path ? 8 : 30)));
       }
       // dash / band count: more for longer legs (the camera frames each leg, so on-screen length is similar)
       const deg = (Math.acos(Math.max(-1, Math.min(1, leg.aV[0] * leg.bV[0] + leg.aV[1] * leg.bV[1] + leg.aV[2] * leg.bV[2]))) * 180) / Math.PI;
@@ -793,45 +756,18 @@ export class GlobeScene {
     this.night = this.tl ? nightAt(this.tl, t) : 0;
     const c = cameraAt(this.tl, t);
     this.cam = c;
-    // over mountains the camera aims at the ground, not sea level (matters only up close)
-    const gw = terrain.on ? smooth((90e3 - c.range) / 60e3) : 0;
-    const target = Cesium.Cartesian3.fromDegrees(c.lon, c.lat, gw ? cameraGroundAt(c.lon, c.lat) * gw : 0);
+    const target = Cesium.Cartesian3.fromDegrees(c.lon, c.lat, 0);
     const enu = Cesium.Transforms.eastNorthUpToFixedFrame(target);
     const E = Cesium.Matrix4.getColumn(enu, 0, new Cesium.Cartesian4());
     const N = Cesium.Matrix4.getColumn(enu, 1, new Cesium.Cartesian4());
     const U = Cesium.Matrix4.getColumn(enu, 2, new Cesium.Cartesian4());
-    const h = (c.heading * Math.PI) / 180;
-    let tau = (c.tilt * Math.PI) / 180;
+    const h = (c.heading * Math.PI) / 180, tau = (c.tilt * Math.PI) / 180;
     const hv = [E.x * Math.sin(h) + N.x * Math.cos(h), E.y * Math.sin(h) + N.y * Math.cos(h), E.z * Math.sin(h) + N.z * Math.cos(h)];
-    if (gw && tau > 0.05) {
-      // a ridge between the camera and its target: lean back towards overhead just enough to see
-      // over it (the steepest tilt whose sight line clears the ground at 10 points along the way)
-      const hT = Cesium.Cartographic.fromCartesian(target).height, xMax = c.range * Math.sin(tau);
-      let allowed = tau;
-      for (let k = 1; k <= 10; k++) {
-        const x = (xMax * k) / 10;
-        const q = Cesium.Cartographic.fromCartesian(new Cesium.Cartesian3(target.x - hv[0] * x, target.y - hv[1] * x, target.z - hv[2] * x));
-        const rise = groundAt(Cesium.Math.toDegrees(q.longitude), Cesium.Math.toDegrees(q.latitude)) + 150 - hT;
-        if (rise > 0) allowed = Math.min(allowed, Math.atan2(x, rise));
-      }
-      tau = tau + (allowed - tau) * gw;
-    }
     const st = Math.sin(tau), ct = Math.cos(tau);
     const off = [(-hv[0] * st + U.x * ct) * c.range, (-hv[1] * st + U.y * ct) * c.range, (-hv[2] * st + U.z * ct) * c.range];
-    let pos = new Cesium.Cartesian3(target.x + off[0], target.y + off[1], target.z + off[2]);
-    let dir = Cesium.Cartesian3.normalize(new Cesium.Cartesian3(-off[0], -off[1], -off[2]), new Cesium.Cartesian3());
-    if (gw) {
-      // never inside a mountain: keep 300 m over the ground below the camera, still aimed at the target
-      const cg = Cesium.Cartographic.fromCartesian(pos), lon = Cesium.Math.toDegrees(cg.longitude), lat = Cesium.Math.toDegrees(cg.latitude);
-      const floor = cameraGroundAt(lon, lat) + 300;
-      if (cg.height < floor) {
-        pos = Cesium.Cartesian3.fromDegrees(lon, lat, floor);
-        dir = Cesium.Cartesian3.normalize(Cesium.Cartesian3.subtract(target, pos, new Cesium.Cartesian3()), dir);
-      }
-    }
-    let up = Cesium.Cartesian3.normalize(new Cesium.Cartesian3(hv[0] * ct + U.x * st, hv[1] * ct + U.y * st, hv[2] * ct + U.z * st), new Cesium.Cartesian3());
-    // (square to the view direction again if the camera was lifted)
-    up = Cesium.Cartesian3.normalize(Cesium.Cartesian3.subtract(up, Cesium.Cartesian3.multiplyByScalar(dir, Cesium.Cartesian3.dot(up, dir), new Cesium.Cartesian3()), up), up);
+    const pos = new Cesium.Cartesian3(target.x + off[0], target.y + off[1], target.z + off[2]);
+    const dir = Cesium.Cartesian3.normalize(new Cesium.Cartesian3(-off[0], -off[1], -off[2]), new Cesium.Cartesian3());
+    const up = Cesium.Cartesian3.normalize(new Cesium.Cartesian3(hv[0] * ct + U.x * st, hv[1] * ct + U.y * st, hv[2] * ct + U.z * st), new Cesium.Cartesian3());
     this.scene.camera.setView({ destination: pos, orientation: { direction: dir, up } });
     this.occluder.cameraPosition = this.scene.camera.positionWC;
     this._blendImagery();
@@ -984,7 +920,7 @@ export class GlobeScene {
   }
 
   project(lon, lat, h = 0) {
-    const c = Cesium.Cartesian3.fromDegrees(lon, lat, h + groundAt(lon, lat), Cesium.Ellipsoid.WGS84, this._c3);
+    const c = Cesium.Cartesian3.fromDegrees(lon, lat, h, Cesium.Ellipsoid.WGS84, this._c3);
     const fn = Cesium.SceneTransforms.worldToWindowCoordinates || Cesium.SceneTransforms.wgs84ToWindowCoordinates;
     const w = fn(this.scene, c, this._c2);
     if (!w) return null;
