@@ -62,7 +62,7 @@ function dims() { const [w, h] = state.settings.format.split('x').map(Number); r
 function fovy() { const { W, H } = dims(); return H >= W ? FOVY_DEG : 34; }
 function overlayOpts() {
   const s = state.settings;
-  return { showTitle: s.showTitle, showDistance: s.showDistance, showCountry: s.showCountry, showStats: s.showStats, attribution: s.attribution, watermark: (s.watermark || '').trim(), credit: themeOf(s.mapTheme).credit, ink: themeOf(s.mapTheme).ink, labels: labelOpts(), accent: accentColor(), overlayStars: OVERLAY_STARS.has(s.background || 'auto'), pulse: LANDING_PULSES.some((p) => p.id === s.pulse) ? s.pulse : 'shockwave' };
+  return { vehicleLights: !!s.vehicleLights, showTitle: s.showTitle, showDistance: s.showDistance, showCountry: s.showCountry, showStats: s.showStats, attribution: s.attribution, watermark: (s.watermark || '').trim(), credit: themeOf(s.mapTheme).credit, ink: themeOf(s.mapTheme).ink, labels: labelOpts(), accent: accentColor(), overlayStars: OVERLAY_STARS.has(s.background || 'auto'), pulse: LANDING_PULSES.some((p) => p.id === s.pulse) ? s.pulse : 'shockwave' };
 }
 function toast(msg) {
   const el = $('toast'); el.textContent = msg; el.hidden = false;
@@ -696,6 +696,7 @@ function updateCoach() {
 function setRangeFill(el) { el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min)) * 100 + '%'); }
 // ================= LOOK: map theme, route colour, line thickness =================
 const isLightTheme = (id) => MAP_THEMES.find((t) => t.id === id)?.ink === 'dark';
+const isNightTheme = (id) => id === 'dark' || id === 'night';
 function applyLook() {
   const s = state.settings;
   scene.setMapTheme(s.mapTheme);
@@ -905,6 +906,8 @@ function bindLook() {
     s.mapTheme = id;
     // a light map gets the vehicle outline (the white plane disappears on it); dark maps don't need it
     s.vehicleOutline = isLightTheme(s.mapTheme); $('vehicleOutline').checked = s.vehicleOutline; scene.setVehicleOutline(s.vehicleOutline);
+    // night maps turn the vehicle lights on (and the day maps off)
+    s.vehicleLights = isNightTheme(s.mapTheme); $('vehicleLights').checked = s.vehicleLights; scene.setNightLights(s.vehicleLights);
     markTheme(); applyLook(); store.save(); paintLineStyles(); paintLabels(); paintBackgrounds(); paintPulses(); paintTitleCards(); paintEndCards();
     if (ready()) { setPlaying(false); seek(state.t); } else drawFrame(state.t, 0);
   };
@@ -1611,15 +1614,18 @@ function bindOptions() {
   if (s.madeWith === undefined) s.madeWith = true;
   if (s.vehicleOutline === undefined) s.vehicleOutline = isLightTheme(s.mapTheme);
   scene.setVehicleOutline(s.vehicleOutline);
-  for (const id of ['showTitle', 'showDistance', 'showCountry', 'showStats', 'attribution', 'models3d', 'madeWith', 'vehicleOutline']) {
+  if (s.vehicleLights === undefined) s.vehicleLights = isNightTheme(s.mapTheme);
+  scene.setNightLights(s.vehicleLights);
+  for (const id of ['showTitle', 'showDistance', 'showCountry', 'showStats', 'attribution', 'models3d', 'madeWith', 'vehicleOutline', 'vehicleLights']) {
     $(id).checked = !!s[id];
     $(id).addEventListener('change', (e) => {
       s[id] = e.target.checked; store.save();
       if (id === 'madeWith') { rebuild(); if (ready()) { setPlaying(false); seek(s.madeWith ? state.tl.stingStart + 2.4 : state.tl.duration); } return; }
       if (id === 'vehicleOutline') scene.setVehicleOutline(s.vehicleOutline);
+      if (id === 'vehicleLights') scene.setNightLights(s.vehicleLights);
       scene.vehicles3d = s.models3d !== false;
       const tl = state.tl, l0 = tl.legs[0];
-      const jump = { showTitle: tl.titleIn >= 0 ? (tl.titleIn + tl.titleOut) / 2 : 0.3, showStats: tl.statsStart + 1, showDistance: l0 ? (l0.t0 + l0.t1) / 2 : 0, showCountry: l0 ? l0.t1 + 0.1 : 3, attribution: tl.statsStart + 1, models3d: l0 ? l0.t0 + (l0.t1 - l0.t0) * 0.45 : 0, vehicleOutline: l0 ? l0.t0 + (l0.t1 - l0.t0) * 0.45 : 0 }[id];
+      const jump = { showTitle: tl.titleIn >= 0 ? (tl.titleIn + tl.titleOut) / 2 : 0.3, showStats: tl.statsStart + 1, showDistance: l0 ? (l0.t0 + l0.t1) / 2 : 0, showCountry: l0 ? l0.t1 + 0.1 : 3, attribution: tl.statsStart + 1, models3d: l0 ? l0.t0 + (l0.t1 - l0.t0) * 0.45 : 0, vehicleOutline: l0 ? l0.t0 + (l0.t1 - l0.t0) * 0.45 : 0, vehicleLights: l0 ? l0.t0 + (l0.t1 - l0.t0) * 0.45 : 0 }[id];
       if (ready()) { setPlaying(false); seek(jump); } else drawFrame(state.t, 0);
     });
   }

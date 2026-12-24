@@ -251,6 +251,15 @@ Under the **Opening title** box in the Options tab, *Ideas from your trip* shows
 - **Timing:** the end screen holds until it has fully played in plus about 1 s to read, then the "Made with Getaway" sting opens straight over it. Without the sting the screen holds as before.
 - **Code:** `js/endstats.js` (`END_STATS`, `drawEndStats()`), shared by the video and the cards.
 
+## Vehicle lights at night
+
+On the **Midnight** and **Night lights** maps the vehicles light up (Options → **Vehicle lights**, on by itself for those maps; it can be switched on for any map):
+- cars, vans, buses, trams and trains: headlight beams on the road, tail lights, lit windows on the big ones;
+- planes: red and green wingtip lights, a white tail light, double-flash strobes, a pulsing red beacon and a landing light; a helicopter has a searchlight on the ground below;
+- boats: lit decks and navigation lights shimmering on the water; a hiker wears a headlamp; bikes and scooters have one lamp.
+
+The models themselves dim to a blue moonlight so the lamps stand out. Lamps are placed from each model's measured size (`DIMS` in `js/vehicles.js`) and drawn over the frame in `js/nightlights.js`; blinking follows the video's clock, so exports match the preview.
+
 ## Importing routes
 
 **GPX files** (Strava, Garmin, Komoot, AllTrails, Wikiloc…): drop a `.gpx` file on the editor, or use the route menu → **Import GPX or JSON…**.

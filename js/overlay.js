@@ -4,6 +4,7 @@ import { arcPoint, legState, activeLeg } from './timeline.js';
 import { MODES } from './paths.js';
 import { drawSting } from './sting.js';
 import { drawEndStats } from './endstats.js';
+import { drawVehicleLights } from './nightlights.js';
 import { drawTitleAnim } from './titles.js';
 import { clamp, clamp01, lerp, smooth, easeOutCubic, easeInCubic, easeOutBack, R_M } from './geo.js';
 
@@ -271,6 +272,7 @@ export class Overlay {
     const P = this.computePlaces(t, tl, scene);
     if (J) this.drawDotsJourney(ctx, t, tl, P, k); else this.drawDots(ctx, t, tl, P, k);
     this.drawRings(ctx, t, tl, P, k);
+    if (opts.vehicleLights && scene.vehiclesReady) drawVehicleLights(ctx, t, scene);
     const leg = activeLeg(tl, t);
     if (!scene.vehiclesReady) { // 3D models off or unavailable: flat sprites
       if (leg && leg.path) this.drawVehicle(ctx, t, tl, scene, k, leg);

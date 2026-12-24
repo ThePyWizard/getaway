@@ -344,6 +344,7 @@ export class GlobeScene {
       }
       if (!m) return;
       this._steadyModel(m, Cesium.Color.WHITE);
+      if (this.nightLights) this._lightModel(m);
       this.scene.primitives.add(m); this.models[id] = m;
       this.onVehicleLoaded?.(id);
     })();
@@ -478,6 +479,7 @@ export class GlobeScene {
     if (!this.models) return;
     for (const m of Object.values(this.models)) m.show = false;
     if (this.shadowModel) this.shadowModel.show = false;
+    this.vehPose = null;
     const tl = this.tl;
     if (!this.vehicles3d || !tl) return;
     const pose = this._vehiclePose(tl, t);
@@ -510,6 +512,8 @@ export class GlobeScene {
     const sa = s * clamp01(alpha) / (model.unitLen || 1); // fade = shrink (colour stays fixed, see _steadyModel)
     this._place(model, P, f, l, u, sa, sa, sa);
     model.show = alpha > 0.01;
+    // where the vehicle is, for the night lights drawn over the frame (q: world metres per real metre)
+    if (alpha > 0.01) this.vehPose = { P: C.clone(P), f: C.clone(f), l: C.clone(l), u: C.clone(u), veh, mode, ground, h: ground ? 0 : p.h, q: model.unitLen === 1 ? sa / veh.len : sa, px: veh.size * k * Math.max(grow, 0.001) * clamp01(alpha), alpha: clamp01(alpha) };
     // soft shadow on the ground
     const sh = this.shadowModel;
     if (sh && alpha > 0.01) {
@@ -816,6 +820,51 @@ export class GlobeScene {
   }
 
   // -------- projection helpers for the 2D overlay --------
+  // A point on the current vehicle, in its own frame (real metres: forward, left, up), on screen.
+  // facing: how much the direction (dx, dy, dz) points at the camera (-1..1), for lamps that face away.
+  vehPoint(x, y, z, dir) {
+    const v = this.vehPose; if (!v) return null;
+    const C = Cesium.Cartesian3, q = v.q;
+    const W = C.clone(v.P);
+    C.add(W, C.multiplyByScalar(v.f, x * q, new C()), W);
+    C.add(W, C.multiplyByScalar(v.l, y * q, new C()), W);
+    C.add(W, C.multiplyByScalar(v.u, z * q, new C()), W);
+    const fn = Cesium.SceneTransforms.worldToWindowCoordinates || Cesium.SceneTransforms.wgs84ToWindowCoordinates;
+    const w = fn(this.scene, W, new Cesium.Cartesian2());
+    if (!w) return null;
+    let facing = 1;
+    if (dir) {
+      const D = C.multiplyByScalar(v.f, dir[0], new C());
+      C.add(D, C.multiplyByScalar(v.l, dir[1], new C()), D);
+      C.add(D, C.multiplyByScalar(v.u, dir[2], new C()), D);
+      const toCam = C.normalize(C.subtract(this.scene.camera.positionWC, W, new C()), new C());
+      facing = C.dot(C.normalize(D, D), toCam);
+    }
+    return { x: w.x, y: w.y, facing };
+  }
+  // the ground straight below a point of the flying vehicle (for a helicopter's searchlight)
+  vehGround(x, y) {
+    const v = this.vehPose; if (!v) return null;
+    const p = this.vehPoint(x, y, 0); if (!p) return null;
+    const C = Cesium.Cartesian3, W = C.clone(v.P);
+    C.add(W, C.multiplyByScalar(v.f, x * v.q, new C()), W);
+    const c = Cesium.Cartographic.fromCartesian(W);
+    return this.project(Cesium.Math.toDegrees(c.longitude), Cesium.Math.toDegrees(c.latitude), 8);
+  }
+
+  // Night look: vehicles lit by a dim blue moonlight so their own lamps stand out.
+  setNightLights(on) {
+    this.nightLights = !!on;
+    for (const m of Object.values(this.models || {})) this._lightModel(m);
+  }
+  _lightModel(m) {
+    const night = this.nightLights;
+    m.lightColor = night ? new Cesium.Cartesian3(1.15, 1.25, 1.6) : undefined;
+    const A = night ? [0.55, 0.62, 0.85] : [AMBIENT, AMBIENT, AMBIENT];
+    const ibl = m.imageBasedLighting;
+    if (ibl) ibl.sphericalHarmonicCoefficients = [new Cesium.Cartesian3(...A), ...Array.from({ length: 8 }, () => new Cesium.Cartesian3())];
+  }
+
   project(lon, lat, h = 0) {
     const c = Cesium.Cartesian3.fromDegrees(lon, lat, h, Cesium.Ellipsoid.WGS84, this._c3);
     const fn = Cesium.SceneTransforms.worldToWindowCoordinates || Cesium.SceneTransforms.wgs84ToWindowCoordinates;

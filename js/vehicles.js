@@ -36,6 +36,13 @@ export const VEHICLES_LIST = [
   { id: 'hiker', name: 'Hiker', cat: 'foot', mode: 'walk', size: 92, len: 1.7, built: 'walk' },
   { id: 'bicycle', name: 'Bicycle', cat: 'foot', mode: 'motorbike', size: 88, len: 1.76 },
 ];
+// width and height in metres (wingspan for aircraft), measured from the models, for the night lights
+const DIMS = {
+  airliner: [34.50, 8.40], bicycle: [0.6, 1.1], citybus: [2.80, 3.39], deliverytruck: [2.76, 3.55], doubledecker: [2.80, 4.39], ferry: [15.80, 19.90], hatchback: [1.94, 1.46], helicopter: [11.00, 3.95],
+  hiker: [0.56, 1.81], motorhome: [2.60, 3.36], pickup: [2.06, 1.80], privatejet: [19.20, 3.75], propplane: [11.00, 2.70], sailboat: [3.58, 16.00], scooter: [0.72, 1.71], sedan: [1.98, 1.46],
+  sportscar: [2.02, 1.24], suv: [2.02, 1.75], train: [2.95, 4.86], tram: [2.45, 4.30], van: [2.40, 2.62], yacht: [5.47, 6.75],
+};
+for (const v of VEHICLES_LIST) [v.w, v.h] = DIMS[v.id] || [v.len * 0.4, v.len * 0.3];
 export const VEHICLE = Object.fromEntries(VEHICLES_LIST.map((v) => [v.id, v]));
 // the vehicle a mode uses unless one is picked
 export const DEFAULT_VEHICLE = { plane: 'airliner', car: 'sedan', bus: 'van', motorbike: 'scooter', train: 'train', ferry: 'ferry', walk: 'hiker' };
