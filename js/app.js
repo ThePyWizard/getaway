@@ -814,6 +814,7 @@ const isNightTheme = (id) => id === 'dark' || id === 'night';
 function applyLook() {
   const s = state.settings;
   scene.setMapTheme(s.mapTheme);
+  scene.setWater(s.water || 'auto');
   scene.lineScale = s.lineWidth || 1;
   scene.lineStyle = s.lineStyle || 'line';
   const hl = hlOpts();
@@ -822,8 +823,9 @@ function applyLook() {
   const solid = /^#/.test(s.routeColor || '') ? s.routeColor : null;
   scene.setHighlight(hl.color === 'route' ? 'route' : ROUTE_PALETTES[hl.color] ? ROUTE_PALETTES[hl.color].colors : hl.color && hl.color !== 'auto' ? hl.color : solid);
   $('themePillName').textContent = themeOf(s.mapTheme).name;
+  syncWater();
 }
-const LOOK_DEFAULTS = { mapTheme: 'satellite', routeColor: 'auto', lineWidth: 1, highlight: true, hl: null, lineStyle: 'line', labels: null, background: 'auto', pulse: 'shockwave' };
+const LOOK_DEFAULTS = { water: 'auto', mapTheme: 'satellite', routeColor: 'auto', lineWidth: 1, highlight: true, hl: null, lineStyle: 'line', labels: null, background: 'auto', pulse: 'shockwave' };
 const labelOpts = () => ({ ...LABEL_DEFAULTS, ...(state.settings.labels || {}) });
 // the video's accent: a single route colour if chosen, else brand blue (used by the "Colour" label style)
 function accentColor() {
@@ -994,7 +996,23 @@ function bindStrips() {
   });
 }
 
+// Moving water (water.js): ripples and glints on the sea
+const WATER_NAMES = { off: 'Off', subtle: 'Subtle', strong: 'Strong' };
+let syncWater = () => {};
+function bindWater() {
+  const sync = () => {
+    const v = state.settings.water || 'auto';
+    document.querySelectorAll('#waterMode button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+    $('waterName').textContent = v === 'auto' ? `Auto · ${scene.waterStrength() > 0 ? 'on' : 'off'} for ${themeOf(state.settings.mapTheme).name}` : WATER_NAMES[v];
+  };
+  document.querySelectorAll('#waterMode button').forEach((b) => b.addEventListener('click', () => {
+    state.settings.water = b.dataset.v; store.save(); scene.setWater(b.dataset.v); sync();
+    if (!state.playing && state.tl) drawFrame(state.t, 0);
+  }));
+  syncWater = sync; sync();
+}
 function bindLook() {
+  bindWater();
   const s = state.settings;
   const grid = $('themes') || document.createElement('div'); // map styles now live in the preview's map picker
   grid.innerHTML = MAP_THEMES.map((th) => {
@@ -1993,6 +2011,7 @@ async function boot() {
   bctx = $('bgcanvas').getContext('2d');
   const fc = await (await fetch('data/countries.json')).json();
   state.countries = fc.features.map(prepareFeature);
+  scene.setLand(fc.features);
   for (const f of state.countries) {
     const iso = f.properties.iso;
     if (iso && iso !== '-99' && !state.countryByIso.has(iso)) state.countryByIso.set(iso, f);

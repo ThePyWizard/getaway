@@ -3,6 +3,8 @@
 // country fills and animated outlines. All animation is uniform-driven (no geometry
 // rebuilds per frame), which keeps every frame perfectly smooth.
 import { cameraAt, legState, arcPoint, activeLeg, nightAt } from './timeline.js';
+import { Water } from './water.js';
+const WATER_AUTO = new Set(['satellite', 'night', 'dark']); // maps where moving water is on by default
 import { vehicleGlbUrl, shadowGlbUrl } from './models.js';
 import { VEHICLE, DEFAULT_VEHICLE, glbUrl } from './vehicles.js';
 const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
@@ -160,6 +162,7 @@ export class GlobeScene {
     scene.globe.baseColor = Cesium.Color.fromCssColorString('#0b1626');
     scene.globe.enableLighting = false;
     scene.globe.showGroundAtmosphere = false; // reference has dark navy oceans, no blue ground haze
+    this.water = new Water(Cesium, scene); // moving sea (water.js), once the land outlines are in
     scene.globe.maximumScreenSpaceError = 1.8;
     scene.globe.tileCacheSize = 4000;
     // no preloading: with level-locked imagery every ancestor tile would fetch a full set of tiles
@@ -312,6 +315,7 @@ export class GlobeScene {
     if (th === this.theme && this.themeApplied) return;
     this.theme = th; this.themeApplied = true;
     this._applyLook();
+    this._applyWater();
     if (this.style) this._blendImagery();
   }
 
@@ -773,8 +777,21 @@ export class GlobeScene {
     this._blendImagery();
   }
 
+  // Moving water: 'auto' (on for the photo and dark maps, off for the drawn ones), 'off', 'subtle', 'strong'
+  setWater(mode) { this.waterMode = mode; this._applyWater(); }
+  setLand(features) { this.water.setLand(features); this._applyWater(); }
+  waterStrength() {
+    const m = this.waterMode || 'auto';
+    if (m === 'off') return 0;
+    if (m === 'strong') return 0.9;
+    if (m === 'subtle') return 0.4;
+    return WATER_AUTO.has(this.theme?.id) ? 0.4 : 0;
+  }
+  _applyWater() { this.water.setStrength(this.waterStrength()); }
+
   applyAnimation(t) {
     const tl = this.tl;
+    this.water.update(t, this.cam, this.theme && (this.theme.id === 'dark' || this.theme.id === 'night') ? 1 : this.night || 0);
     // moonlit vehicles as the night rolls in (steps of 5% so models aren't relit every frame)
     const nk = Math.round((this.night || 0) * 20) / 20;
     if (nk !== (this._nightK || 0) && !this.nightLights) { this._nightK = nk; for (const m of Object.values(this.models || {})) this._lightModel(m); }
