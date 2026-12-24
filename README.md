@@ -110,7 +110,7 @@ The **Look** panel (palette icon in the left rail, or the map pill above the pre
   - The picker previews are drawn by the same code as the video.
 - **Country highlight** (how a country lights up when the route enters it):
   - **Style:** Fill + outline, Outline only, Fill only, or Off.
-  - **Colour:** Auto (the theme's colour, or the route colour when that is a single colour), nine presets, or any custom colour.
+  - **Colour:** Auto (the theme's colour, or the route colour when that is a single colour); *Match route* (each country takes the colour of the route leg that arrives there); the Rainbow, Sunset and Lagoon palettes (a different colour for each country, in the order they're visited); nine presets, or any custom colour.
   - **Stays lit:** *On entry* is the original behaviour: the fill pulses as you arrive, and the outline holds while you're there in Recap and flashes in Journey. *While there* keeps fill and outline on until you leave. *All visited* keeps every visited country lit to the end, so the outro shows them all.
   - **Fill strength:** 20–250 %. **Outline thickness:** 40–300 %.
   - **Draw outline around the border:** off makes the outline fade in instead of tracing.

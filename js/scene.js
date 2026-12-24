@@ -323,12 +323,31 @@ export class GlobeScene {
     this.scene.skyAtmosphere.brightnessShift = j ? -0.05 : -0.15;
   }
 
-  // colour of the country highlight (fill pulse + traced outline)
-  setHighlight(css) {
-    this.hl = css ? Cesium.Color.fromCssColorString(css) : null;
-    for (const cp of this.countryPrims.values()) { cp.lineMat.uniforms.color = this._hlColor(); if (cp.glowMat) cp.glowMat.uniforms.color = this._hlColor(); }
+  // colour of the country highlight (fill pulse + traced outline): one colour ('#rrggbb', or
+  // null for the theme's), a list of colours given to the countries in the order they are
+  // visited, or 'route' (each country takes the colour of the leg that brings the trip there)
+  setHighlight(spec) {
+    this.hlSpec = spec;
+    this.hl = typeof spec === 'string' && spec[0] === '#' ? Cesium.Color.fromCssColorString(spec) : null;
+    this._hlMap();
+    for (const [cc, cp] of this.countryPrims) { const c = this._hlColorFor(cc); cp.lineMat.uniforms.color = c; if (cp.glowMat) cp.glowMat.uniforms.color = c; }
   }
   _hlColor() { return this.hl || Cesium.Color.fromCssColorString(this.theme.highlight || '#84BDFF'); }
+  _hlColorFor(cc) { return this.hlByCC?.get(cc) || this._hlColor(); }
+  _hlMap() {
+    const sp = this.hlSpec, tl = this.tl;
+    this.hlByCC = null;
+    if (!tl || !(sp === 'route' || Array.isArray(sp))) return;
+    const m = new Map();
+    if (sp === 'route') {
+      const set = (cc, css) => { if (cc && css && !m.has(cc)) m.set(cc, Cesium.Color.fromCssColorString(css)); };
+      set(tl.places[tl.stopPlace[0]]?.cc, tl.legs[0]?.color); // the first country: the first leg's colour
+      for (const l of tl.legs) set(tl.places[l.b]?.cc, l.color);
+    } else {
+      for (const sg of tl.segs) if (sg.cc && !m.has(sg.cc)) m.set(sg.cc, Cesium.Color.fromCssColorString(sp[m.size % sp.length]));
+    }
+    this.hlByCC = m;
+  }
 
   setExportQuality(on) {
     // imagery is level-locked (see _blendImagery), so terrain LOD only needs to be fine enough
@@ -661,6 +680,7 @@ export class GlobeScene {
       this.legPrims.push({ leg, mat, smat, arcPrim, shadowPrim });
     }
     // countries
+    this._hlMap();
     const used = new Set(tl.segs.map((s) => s.cc));
     for (const cc of used) {
       const f = countryByIso.get(cc);
@@ -701,7 +721,7 @@ export class GlobeScene {
     const lineMat = new Cesium.Material({
       fabric: {
         type: 'Outline' + uid++,
-        uniforms: { color: this._hlColor(), alpha: 0.0, trace: 0.0 },
+        uniforms: { color: this._hlColorFor(cc), alpha: 0.0, trace: 0.0 },
         source: OUTLINE_SRC,
       },
       translucent: () => true,
@@ -712,7 +732,7 @@ export class GlobeScene {
     let glow = null, glowMat = null;
     if (hl.glow && lineInstances.length) {
       glowMat = new Cesium.Material({
-        fabric: { type: 'Glow' + uid++, uniforms: { color: this._hlColor(), alpha: 0.0, trace: 0.0 }, source: GLOW_SRC },
+        fabric: { type: 'Glow' + uid++, uniforms: { color: this._hlColorFor(cc), alpha: 0.0, trace: 0.0 }, source: GLOW_SRC },
         translucent: () => true,
       });
       glow = this._add(new Cesium.GroundPolylinePrimitive({
@@ -799,13 +819,13 @@ export class GlobeScene {
         });
       }
     }
-    const hc = this._hlColor();
     const showFill = hl.mode === 'both' || hl.mode === 'fill', showLine = hl.mode === 'both' || hl.mode === 'outline';
     for (const [cc, cp] of this.countryPrims) {
       const st = state.get(cc) || { fillA: 0, strokeA: 0, trace: 0 };
       if (!showFill) st.fillA = 0;
       if (!showLine) st.strokeA = 0;
       const fa = Math.min(0.9, (J ? 0.24 : 0.34) * (hl.fill ?? 1) * st.fillA);
+      const hc = this._hlColorFor(cc);
       cp.fillMat.uniforms.color = new Cesium.Color(hc.red, hc.green, hc.blue, fa);
       cp.fill.show = fa > 0.002;
       if (cp.line) {

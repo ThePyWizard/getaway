@@ -718,7 +718,7 @@ function applyLook() {
   scene.hlOpts = hl;
   // highlight colour: picked, else a single route colour (one accent for the video), else the theme's
   const solid = /^#/.test(s.routeColor || '') ? s.routeColor : null;
-  scene.setHighlight(hl.color && hl.color !== 'auto' ? hl.color : solid);
+  scene.setHighlight(hl.color === 'route' ? 'route' : ROUTE_PALETTES[hl.color] ? ROUTE_PALETTES[hl.color].colors : hl.color && hl.color !== 'auto' ? hl.color : solid);
   $('themePillName').textContent = themeOf(s.mapTheme).name;
 }
 const LOOK_DEFAULTS = { mapTheme: 'satellite', routeColor: 'auto', lineWidth: 1, highlight: true, hl: null, lineStyle: 'line', labels: null, background: 'auto', pulse: 'shockwave' };
@@ -1296,6 +1296,8 @@ function bindHighlight() {
   };
   const sw = $('hlColors');
   sw.innerHTML = '<button class="swatch auto" data-hc="auto" title="Theme colour, or the route colour when it is a single colour">Auto</button>'
+    + '<button class="swatch auto" data-hc="route" title="Each country takes the colour of the route leg that arrives there">Match route</button>'
+    + Object.entries(ROUTE_PALETTES).map(([id, p]) => `<button class="swatch" data-hc="${id}" title="${esc(p.name)}: a different colour for each country" style="background:linear-gradient(135deg, ${p.colors.map((x, i) => `${x} ${(i / p.colors.length) * 100}% ${((i + 1) / p.colors.length) * 100}%`).join(', ')})"></button>`).join('') + '<hr/>'
     + ['#FFFFFF', '#84BDFF', '#1557FF', '#FFC86B', '#FF4D4D', '#22C55E', '#A855F7', '#FF5FA2', '#111827'].map((c) => `<button class="swatch" data-hc="${c}" title="${c}" style="background:${c}"></button>`).join('')
     + '<label class="swatch custom" title="Pick any colour"><input type="color" id="hlCustom" /></label>';
   sw.addEventListener('click', (e) => { const b = e.target.closest('[data-hc]'); if (b) set({ color: b.dataset.hc }); });
