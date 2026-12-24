@@ -373,6 +373,28 @@ kbd { font: 600 11px var(--mono); background: #3a3e45; border-radius: 5px; paddi
 .look-reset:hover { color: var(--text); }
 .line-preview { height: 26px; margin-top: 8px; }
 
+/* camera */
+.cam-scope { display: flex; gap: 8px; padding-bottom: 4px; }
+.cam-scope button { flex: none; display: flex; align-items: center; gap: 7px; padding: 8px 13px; border-radius: 11px; background: var(--chip); font-size: 13.5px; font-weight: 600; color: var(--dim); white-space: nowrap; max-width: 230px; }
+.cam-scope button span { overflow: hidden; text-overflow: ellipsis; }
+.cam-scope button:hover { color: var(--text); background: var(--chip-hi); }
+.cam-scope button.on { background: var(--blue); color: #fff; }
+.cam-scope button i { width: 7px; height: 7px; border-radius: 50%; background: #FFC86B; flex: none; }
+.cam-scope button.on i { background: #fff; }
+.cam-motions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.cam-motions button { display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left; padding: 11px 12px; border-radius: 14px; background: var(--chip); transition: background .15s, box-shadow .15s; }
+.cam-motions button:hover { background: var(--chip-hi); }
+.cam-motions button.on { box-shadow: inset 0 0 0 2px var(--blue); background: #24304a; }
+.cam-motions svg { grid-row: span 2; width: 34px; height: 34px; color: var(--blue-2); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cam-motions b { font-size: 14.5px; }
+.cam-motions small { font-size: 12px; color: var(--faint); line-height: 1.25; }
+.cam-motions button.on svg { animation: camWiggle 1.6s ease-in-out infinite; }
+@keyframes camWiggle { 50% { transform: rotate(-8deg) scale(1.06); } }
+.cam-tilt-h { display: flex; align-items: center; gap: 8px; }
+#camTiltAuto { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 8px; background: var(--chip); color: var(--dim); text-transform: none; letter-spacing: 0; }
+#camTiltAuto.on { background: var(--blue); color: #fff; }
+input[type=range].dim { opacity: .45; }
+
 /* country highlight controls */
 .seg-fill { width: 100%; background: var(--chip); }
 .seg-fill button { flex: 1; padding: 9px 4px; font-size: 13px; white-space: nowrap; }

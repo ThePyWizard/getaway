@@ -25,6 +25,7 @@
   <defs>
     <symbol id="i-plane" viewBox="-50 -50 100 100"><path transform="rotate(90)" d="M0,-46 C4,-46 6,-40 6,-32 L6,-10 L46,12 L46,19 L6,8 L6,30 L17,39 L17,45 L0,40 L-17,45 L-17,39 L-6,30 L-6,8 L-46,19 L-46,12 L-6,-10 L-6,-32 C-6,-40 -4,-46 0,-46Z"/></symbol>
     <symbol id="i-route" viewBox="0 0 24 24"><path d="M7 20V8.5a3.5 3.5 0 0 1 7 0v7a3.5 3.5 0 0 0 7 0V4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="7" cy="20" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.4-2h5.8l1.4 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
     <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="15" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="9" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
     <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.7 1.8-1.6 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6h1.9a4.2 4.2 0 0 0 4.2-4.2C20.5 6.8 16.7 3.5 12 3.5z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="7.6" cy="11.4" r="1.3" fill="currentColor"/><circle cx="10.4" cy="7.6" r="1.3" fill="currentColor"/><circle cx="15" cy="7.8" r="1.3" fill="currentColor"/></symbol>
     <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.6v12.9L9 17.4l6 2.1 5.5-2.1V4.5L15 6.6z M9 4.5v12.9 M15 6.6v12.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
@@ -60,6 +61,7 @@
     <div class="rail-sep"></div>
     <button class="rail-btn active" data-panel="route"><span class="ri"><svg><use href="#i-route"/></svg><b class="badge" id="routeBadge">0</b></span><span>Route</span></button>
     <button class="rail-btn" data-panel="look"><span class="ri"><svg><use href="#i-palette"/></svg></span><span>Look</span></button>
+    <button class="rail-btn" data-panel="camera"><span class="ri"><svg><use href="#i-camera"/></svg></span><span>Camera</span></button>
     <button class="rail-btn" data-panel="options"><span class="ri"><svg><use href="#i-sliders"/></svg></span><span>Options</span></button>
     <button class="rail-btn" id="railAdd"><span class="ri"><svg><use href="#i-add"/></svg></span><span>Add</span></button>
     <button class="rail-btn" id="railPreview"><span class="ri"><svg><use href="#i-preview"/></svg></span><span>Preview</span></button>
@@ -185,6 +187,29 @@
         </div>
       </div>
       <button class="look-reset" id="lookReset">Reset look</button>
+    </section>
+
+    <!-- CAMERA PANEL -->
+    <section class="pane" data-pane="camera">
+      <div class="opt">
+        <label class="opt-lbl">Applies to <small id="camScopeName"></small></label>
+        <div class="cam-scope hscroll" id="camScope"></div>
+      </div>
+      <div class="opt">
+        <label class="opt-lbl">Motion <small id="camMotionName"></small></label>
+        <div class="cam-motions" id="camMotions"></div>
+      </div>
+      <div class="opt">
+        <label class="opt-lbl">Zoom <output id="camZoomVal"></output></label>
+        <input id="camZoom" type="range" min="-1.6" max="1.6" step="0.02" />
+        <div class="range-ends"><span>Closer</span><span>Farther</span></div>
+      </div>
+      <div class="opt">
+        <label class="opt-lbl">Tilt <span class="cam-tilt-h"><output id="camTiltVal"></output><button type="button" id="camTiltAuto">Auto</button></span></label>
+        <input id="camTilt" type="range" min="0" max="75" step="1" />
+        <div class="range-ends"><span>Overhead</span><span>Low angle</span></div>
+      </div>
+      <button class="look-reset" id="camReset">Reset camera</button>
     </section>
 
     <!-- OPTIONS PANEL -->

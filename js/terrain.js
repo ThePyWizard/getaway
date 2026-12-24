@@ -63,18 +63,23 @@ function trim() {
   }
 }
 
-// bilinear height at lon/lat from a loaded tile at level z (undefined if it isn't loaded)
-function sample(lon, lat, z) {
-  const [fx, fy] = merc(lon, lat, z), n = 2 ** z;
-  const tx = Math.floor(fx), ty = Math.min(n - 1, Math.max(0, Math.floor(fy)));
-  const t = tiles.get(key(z, ((tx % n) + n) % n, ty));
+// height of one pixel in the whole level-z mosaic (undefined if its tile isn't loaded)
+function pixel(z, gx, gy) {
+  const n = 2 ** z, N = n * 256;
+  gx = ((gx % N) + N) % N; gy = Math.max(0, Math.min(N - 1, gy));
+  const t = tiles.get(key(z, gx >> 8, gy >> 8));
   if (!t || t instanceof Promise) return undefined;
-  const px = Math.min(255, Math.max(0, (fx - tx) * 256 - 0.5)), py = Math.min(255, Math.max(0, (fy - ty) * 256 - 0.5));
-  const x0 = Math.floor(px), y0 = Math.floor(py), x1 = Math.min(255, x0 + 1), y1 = Math.min(255, y0 + 1);
-  const ax = px - x0, ay = py - y0, h = t.h;
-  const top = h[y0 * 256 + x0] * (1 - ax) + h[y0 * 256 + x1] * ax;
-  const bot = h[y1 * 256 + x0] * (1 - ax) + h[y1 * 256 + x1] * ax;
-  return top * (1 - ay) + bot * ay;
+  return t.h[(gy & 255) * 256 + (gx & 255)];
+}
+// bilinear height at lon/lat at level z, read across tile borders so neighbouring tiles agree
+// exactly along their seams (undefined if a needed tile isn't loaded)
+function sample(lon, lat, z) {
+  const [fx, fy] = merc(lon, lat, z);
+  const px = fx * 256 - 0.5, py = fy * 256 - 0.5;
+  const x0 = Math.floor(px), y0 = Math.floor(py), ax = px - x0, ay = py - y0;
+  const a = pixel(z, x0, y0), b = pixel(z, x0 + 1, y0), c = pixel(z, x0, y0 + 1), d = pixel(z, x0 + 1, y0 + 1);
+  if (a === undefined || b === undefined || c === undefined || d === undefined) return undefined;
+  return (a * (1 - ax) + b * ax) * (1 - ay) + (c * (1 - ax) + d * ax) * ay;
 }
 
 // ---------- for the trip: fixed-level heights ----------
@@ -97,9 +102,12 @@ export function cameraGroundAt(lon, lat) {
 export async function prepareTerrain(points, camPoints) {
   const want = new Map();
   const add = (lon, lat, z) => {
+    // the tiles under the point and its neighbouring pixels
     const [fx, fy] = merc(lon, lat, z), n = 2 ** z;
-    const x = ((Math.floor(fx) % n) + n) % n, y = Math.min(n - 1, Math.max(0, Math.floor(fy)));
-    want.set(key(z, x, y), [z, x, y]);
+    for (const gx of [Math.floor(fx * 256 - 1), Math.floor(fx * 256 + 1)]) for (const gy of [Math.floor(fy * 256 - 1), Math.floor(fy * 256 + 1)]) {
+      const x = (((gx >> 8) % n) + n) % n, y = Math.min(n - 1, Math.max(0, gy >> 8));
+      want.set(key(z, x, y), [z, x, y]);
+    }
   };
   for (const [lon, lat] of points) add(lon, lat, PATH_Z);
   for (const [lon, lat] of camPoints) add(lon, lat, CAM_Z);
@@ -133,14 +141,17 @@ export function makeTerrainProvider(Cesium, scale = 1) {
       const north = Cesium.Math.toDegrees(r.north), south = Cesium.Math.toDegrees(r.south);
       const z = Math.min(MAXZ, level + 1);
       // the source tiles this one needs
-      const [x0, y0] = merc(west, north, z), [x1, y1] = merc(east - 1e-9, south + 1e-9, z);
+      const [x0, y0] = merc(west, north, z), [x1, y1] = merc(east, south, z);
       const need = [];
-      for (let ty = Math.floor(y0); ty <= Math.floor(y1); ty++) for (let tx = Math.floor(x0); tx <= Math.floor(x1); tx++) need.push(loadTile(z, tx, ty));
+      const tx0 = Math.floor(x0 * 256 - 1) >> 8, tx1 = Math.floor(x1 * 256 + 1) >> 8;
+      const ty0 = Math.max(0, Math.floor(y0 * 256 - 1) >> 8), ty1 = Math.min(2 ** z - 1, Math.floor(y1 * 256 + 1) >> 8);
+      for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) need.push(loadTile(z, tx, ty));
       await Promise.all(need);
       const out = new Float32Array(W * W);
       for (let j = 0; j < W; j++) {
-        const lat = north + ((south - north) * j) / (W - 1);
-        for (let i = 0; i < W; i++) out[j * W + i] = (sample(west + ((east - west) * i) / (W - 1), lat, z) ?? 0) * scale;
+        const lat = j === W - 1 ? south : north + ((south - north) * j) / (W - 1);
+        // (the last column at exactly the east edge, the same longitude the next tile starts from)
+        for (let i = 0; i < W; i++) out[j * W + i] = (sample(i === W - 1 ? east : west + ((east - west) * i) / (W - 1), lat, z) ?? 0) * scale;
       }
       return out;
     },

@@ -251,6 +251,14 @@ Under the **Opening title** box in the Options tab, *Ideas from your trip* shows
 - **Timing:** the end screen holds until it has fully played in plus about 1 s to read, then the "Made with Getaway" sting opens straight over it. Without the sting the screen holds as before.
 - **Code:** `js/endstats.js` (`END_STATS`, `drawEndStats()`), shared by the video and the cards.
 
+## Camera
+
+The **Camera** tab sets how the video is filmed, for the whole video or for a single leg:
+- **Applies to:** *Whole video*, or one leg (e.g. *Chamonix → Courmayeur*). A leg's own settings override the video's; legs with their own camera are marked with a dot, and *Use the whole video's camera for this leg* clears them.
+- **Motion:** *Auto* (the built-in framing), *Follow* (a chase cam behind the vehicle that turns with the road), *Swing* (sways to one side and back), *Orbit* (one full turn around the moving route), *Overview* (holds the whole leg in frame while it draws). Each eases in after leaving a stop and back out before arriving.
+- **Zoom:** up to 3× closer or farther. **Tilt:** *Auto*, or from overhead (0°) to a low angle (75°).
+- Any change replays the leg it affects. It's all part of the camera path the video is rendered from (`legMotion` and `applyCameraSettings` in `js/timeline.js`), so exports match the preview.
+
 ## 3D relief
 
 Look → **3D relief**: *Auto* (on for Journey, off for Recap, where the flights are seen from far away), *Off*, *On*, or *Bold* (mountains 1.6× taller).

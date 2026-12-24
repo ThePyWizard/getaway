@@ -2,7 +2,7 @@
 import { GlobeScene, HL_DEFAULTS } from './scene.js';
 import { SpaceBackground, BACKGROUNDS, OVERLAY_STARS } from './backgrounds.js';
 import { Overlay, loadFlag } from './overlay.js';
-import { buildTimeline, PALETTE, FOVY_DEG, INTROS, OUTROS } from './timeline.js';
+import { buildTimeline, PALETTE, FOVY_DEG, INTROS, OUTROS, legCamera } from './timeline.js';
 import { findCountry, distanceKm, prepareFeature } from './geo.js';
 import { exportMp4 } from './exporter.js';
 import { MODES, MODE_ORDER, defaultMode, routeKey, fetchRoute, trackFor, trackKey } from './paths.js';
@@ -75,6 +75,7 @@ function showPane(name) {
   document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === name));
   document.querySelectorAll('.rail-btn[data-panel]').forEach((b) => b.classList.toggle('active', b.dataset.panel === name));
   $('side').dataset.pane = name;
+  if (name === 'camera') paintCamera();
   const wasCollapsed = $('app').classList.contains('collapsed');
   $('app').classList.remove('collapsed'); $('expandBtn').hidden = true;
   if (wasCollapsed) setTimeout(layout, 360);
@@ -406,6 +407,86 @@ function renderRoute() {
   });
   placeMenuSync();
   state.chIdx = -1; syncChapter(true);
+  if ($('side').dataset.pane === 'camera') paintCamera();
+}
+
+// ================= CAMERA =================
+// Zoom, tilt and motion for the whole video, or for one leg (stored on the stop it arrives at).
+const CAM_MOTIONS = [
+  { id: 'auto', name: 'Auto', blurb: 'Frames each leg for you', icon: '<path d="M12 3.5l1.8 4.6 4.7 1.4-4.7 1.6L12 15.5l-1.8-4.4L5.5 9.5l4.7-1.4z"/><path d="M18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>' },
+  { id: 'follow', name: 'Follow', blurb: 'Chases the vehicle, turning with the road', icon: '<path d="M12 3.5l5 9H7z"/><path d="M7.5 16.5 12 20l4.5-3.5"/>' },
+  { id: 'swing', name: 'Swing', blurb: 'Sways to one side and back', icon: '<path d="M5 14a8 8 0 0 1 14 0"/><path d="M5 14l-.8-3.4M5 14l3.4-.7M19 14l.8-3.4M19 14l-3.4-.7"/><circle cx="12" cy="17" r="2"/>' },
+  { id: 'orbit', name: 'Orbit', blurb: 'Circles once around the route', icon: '<ellipse cx="12" cy="13" rx="9" ry="4.5"/><path d="M18.3 9.4l2.6-.3-.7 2.5"/><circle cx="12" cy="13" r="2.2"/>' },
+  { id: 'overview', name: 'Overview', blurb: 'Holds the whole leg in frame', icon: '<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M8 15l3-4 2 2.5 3-4"/>' },
+];
+let camScope = -1; // -1: whole video; else the stop whose incoming leg is being set
+let paintCamera = () => {};
+function bindCamera() {
+  const stops = () => state.trip.stops;
+  const target = () => (camScope < 0 ? (state.settings.camera ||= {}) : (stops()[camScope].cam ||= {}));
+  const eff = () => legCamera(state.settings, camScope < 0 ? null : stops()[camScope]);
+  const scopeLeg = () => state.tl?.legs.find((l) => l.stopIdx === camScope) || null;
+  const zoomLabel = (z) => (Math.abs(z - 1) < 0.03 ? 'Default' : z < 1 ? `${(1 / z).toFixed(1)}× closer` : `${z.toFixed(1)}× farther`);
+  // replay what changed: the chosen leg, or the first one
+  const preview = () => {
+    if (!ready()) return;
+    const l = camScope < 0 ? state.tl.legs[0] : scopeLeg();
+    if (l) { seek(Math.max(0, l.t0 - 0.3)); setPlaying(true); }
+  };
+  const tidy = () => { if (camScope >= 0) { const c = stops()[camScope].cam; if (c && !Object.keys(c).length) delete stops()[camScope].cam; } };
+  const change = (patch, { now = true } = {}) => {
+    Object.assign(target(), patch); tidy(); store.save();
+    if (now) { rebuild(); paintCamera(); preview(); }
+  };
+  paintCamera = () => {
+    const st = stops();
+    if (camScope === 0 || camScope >= st.length) camScope = -1;
+    const legName = (i) => `${esc(st[i - 1].name)} → ${esc(st[i].name)}`;
+    const has = (i) => st[i].cam && Object.keys(st[i].cam).length;
+    $('camScope').innerHTML = `<button data-s="-1" class="${camScope < 0 ? 'on' : ''}"><span>Whole video</span></button>`
+      + st.slice(1).map((_, k) => { const i = k + 1; return `<button data-s="${i}" class="${camScope === i ? 'on' : ''}" title="Only the leg ${legName(i)}">${has(i) ? '<i></i>' : ''}<span>${legName(i)}</span></button>`; }).join('');
+    $('camScopeName').textContent = camScope < 0 ? 'every leg' : 'only this leg';
+    const o = eff();
+    $('camMotions').innerHTML = CAM_MOTIONS.map((m) => `<button data-m="${m.id}" class="${o.motion === m.id ? 'on' : ''}"><svg viewBox="0 0 24 24">${m.icon}</svg><b>${m.name}</b><small>${m.blurb}</small></button>`).join('');
+    $('camMotionName').textContent = CAM_MOTIONS.find((m) => m.id === o.motion)?.name || 'Auto';
+    $('camZoom').value = Math.log2(o.zoom || 1); setRangeFill($('camZoom'));
+    $('camZoomVal').textContent = zoomLabel(o.zoom || 1);
+    const auto = o.tilt === null || o.tilt === undefined;
+    const shown = auto ? Math.round(scopeLeg()?.tilt ?? state.tl?.legs[0]?.tilt ?? 30) : o.tilt;
+    $('camTilt').value = shown; setRangeFill($('camTilt'));
+    $('camTilt').classList.toggle('dim', auto);
+    $('camTiltVal').textContent = auto ? '' : `${Math.round(o.tilt)}°`;
+    $('camTiltAuto').classList.toggle('on', auto);
+    const custom = camScope < 0 ? Object.keys(state.settings.camera || {}).length > 0 : has(camScope);
+    $('camReset').textContent = camScope < 0 ? 'Reset camera' : 'Use the whole video’s camera for this leg';
+    $('camReset').hidden = !custom;
+  };
+  $('camScope').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-s]'); if (!b) return;
+    camScope = +b.dataset.s; paintCamera(); preview();
+    b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  });
+  $('camMotions').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b) change({ motion: b.dataset.m }); });
+  let zt;
+  $('camZoom').addEventListener('input', (e) => {
+    const z = +(2 ** +e.target.value).toFixed(3);
+    $('camZoomVal').textContent = zoomLabel(z); setRangeFill(e.target);
+    change({ zoom: z }, { now: false });
+    clearTimeout(zt); zt = setTimeout(() => { rebuild(); paintCamera(); preview(); }, 180);
+  });
+  let tt;
+  $('camTilt').addEventListener('input', (e) => {
+    const v = +e.target.value;
+    $('camTiltVal').textContent = `${v}°`; $('camTiltAuto').classList.remove('on'); e.target.classList.remove('dim'); setRangeFill(e.target);
+    change({ tilt: v }, { now: false });
+    clearTimeout(tt); tt = setTimeout(() => { rebuild(); paintCamera(); preview(); }, 180);
+  });
+  $('camTiltAuto').addEventListener('click', () => change({ tilt: null }));
+  $('camReset').addEventListener('click', () => {
+    if (camScope < 0) delete state.settings.camera; else delete stops()[camScope].cam;
+    store.save(); rebuild(); paintCamera(); preview();
+    toast(camScope < 0 ? 'Camera reset' : 'This leg uses the whole video’s camera again');
+  });
 }
 
 // ================= TRANSPORT MODES & ROUTING =================
@@ -1923,7 +2004,7 @@ async function boot() {
   $('tripName').addEventListener('input', () => (document.title = `${$('tripName').value || 'Untitled trip'} · Getaway`));
   scene.setResolutionScale(PREVIEW_RES());
   applyFormat();
-  bindOptions(); bindLook(); bindChrome(); bindScrub(); setupSearch();
+  bindOptions(); bindLook(); bindCamera(); bindChrome(); bindScrub(); setupSearch();
   bindStrips();
   bindJourneyMode();
   await document.fonts.load('700 40px Inter');

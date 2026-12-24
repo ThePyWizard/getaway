@@ -271,6 +271,7 @@ export function buildTimeline(trip, settings, countryByIso) {
     Object.assign(leg, {
       vehicle: vehicleFor(mode, stopB.vehicle).id,
       night0: !!stops[i].night, night1: !!stopB.night, // day or night at each end (the map blends on the way)
+      stopIdx: i + 1,
       i: legs.length, a: a.idx, b: b.idx, aV, bV, t0: t, t1: t + leg.dur,
       kmRounded: Math.round(leg.km), kmLabel: leg.km < 100 ? +leg.km.toFixed(1) : Math.round(leg.km),
       color: settings.routePalette ? settings.routePalette[legs.length % settings.routePalette.length] : journey ? JOURNEY_COLOR : PALETTE[legs.length % PALETTE.length],
@@ -369,16 +370,89 @@ export function buildTimeline(trip, settings, countryByIso) {
     intro, outro, introLen, outroMove, stingStart, endStats: settings.endStats || 'auto',
     ...titleWindow(intro, settings.titleAnim),
   };
+  applyCameraSettings(tl, trip, settings);
   buildCameraTrack(tl);
   return tl;
 }
 
 // ---------------- camera ----------------
+// Camera settings (Camera tab): for the whole video (settings.camera) and per leg (stop.cam, on the
+// stop the leg arrives at, overriding the video's). zoom: distance × (>1 farther); tilt: degrees
+// from overhead (null = automatic); motion: how the camera moves during the leg.
+export const CAMERA_MOTIONS = ['auto', 'follow', 'swing', 'orbit', 'overview'];
+export const CAMERA_DEFAULTS = { motion: 'auto', zoom: 1, tilt: null };
+export function legCamera(settings, stop) {
+  const o = { ...CAMERA_DEFAULTS, ...(settings.camera || {}) };
+  for (const [k, v] of Object.entries(stop?.cam || {})) if (v !== undefined && v !== null) o[k] = v;
+  if (stop?.cam && stop.cam.tilt === null) o.tilt = null; // a leg can ask for automatic tilt again
+  return o;
+}
+function applyCameraSettings(tl, trip, settings) {
+  for (const leg of tl.legs) {
+    const o = legCamera(settings, trip.stops[leg.stopIdx]);
+    leg.motion = CAMERA_MOTIONS.includes(o.motion) ? o.motion : 'auto';
+    leg.camZoom = clamp(+o.zoom || 1, 0.25, 4);
+    leg.range *= leg.camZoom;
+    if (o.tilt !== null && o.tilt !== undefined) leg.tilt = clamp(+o.tilt, 0, 75);
+  }
+}
+
+// compass bearing of travel at L (looking a few km ahead, so road wiggles don't shake the camera)
+function travelBearing(leg, L) {
+  const d = clamp(3 / Math.max(1, leg.km), 0.015, 0.08);
+  const a = arcPoint(leg, Math.max(0, L - d * 0.5)), b = arcPoint(leg, Math.min(1, L + d));
+  const R = Math.PI / 180, p1 = a.lat * R, p2 = b.lat * R, dl = (b.lon - a.lon) * R;
+  return Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) / R;
+}
+// a → b by e: position on the sphere, distance in log space, the short way round for heading
+function blendCam(a, b, e) {
+  if (e <= 0) return a;
+  const [lon, lat] = toLonLat(slerp(toVec(a.lon, a.lat), toVec(b.lon, b.lat), e));
+  let dh = b.heading - a.heading;
+  dh = ((dh + 540) % 360) - 180;
+  return { lon, lat, range: Math.exp(lerp(Math.log(a.range), Math.log(b.range), e)), tilt: lerp(a.tilt, b.tilt, e), heading: a.heading + dh * e };
+}
+// the leg's own camera move, laid over the automatic one; it eases in and out at the stops
+function legMotion(tl, t, c) {
+  const leg = activeLeg(tl, t);
+  if (!leg || !leg.motion || leg.motion === 'auto') return c;
+  const x = clamp01((t - leg.t0) / (leg.t1 - leg.t0));
+  const e = smooth(x / 0.2) * smooth((1 - x) / 0.2);
+  const { L } = legState(leg, t);
+  if (leg.motion === 'follow') {
+    // chase cam: behind the vehicle, low, turning with the road
+    const p = arcPoint(leg, L);
+    return blendCam(c, { lon: p.lon, lat: p.lat, range: Math.max(1200, c.range * 0.45), tilt: Math.max(c.tilt, 58), heading: travelBearing(leg, L) }, e);
+  }
+  if (leg.motion === 'swing') {
+    // a slow pendulum to one side and back
+    return { ...c, heading: c.heading + 50 * Math.sin(2 * Math.PI * x), tilt: lerp(c.tilt, Math.max(c.tilt, 50), e) };
+  }
+  if (leg.motion === 'orbit') {
+    // one full turn around the moving target
+    return { ...c, heading: c.heading + 360 * easeInOutSine(x), tilt: lerp(c.tilt, Math.max(c.tilt, 50), e) };
+  }
+  if (leg.motion === 'overview') {
+    // the whole leg in frame, holding still while it draws
+    if (!leg.fit) {
+      const a = tl.places[leg.a], b = tl.places[leg.b];
+      const [lon, lat] = toLonLat(slerp(toVec(a.lon, a.lat), toVec(b.lon, b.lat), 0.5));
+      let span = distanceKm(a.lon, a.lat, b.lon, b.lat);
+      if (leg.path) { const [w, so, ea, no] = leg.path.bbox; span = Math.max(span, distanceKm(w, so, ea, no) * 0.8); }
+      const fy = (tl.fovy * Math.PI) / 180, fx = 2 * Math.atan(Math.tan(fy / 2) * (tl.W / tl.H));
+      const range = clamp((span * 1000 * 1.3) / (2 * Math.tan(Math.min(fx, fy) / 2)), 3e3, 2.2e7) * leg.camZoom;
+      leg.fit = { lon, lat, range };
+    }
+    return blendCam(c, { ...leg.fit, tilt: c.tilt, heading: 0 }, e);
+  }
+  return c;
+}
+
 function rawCamera(tl, t) {
   if (tl.intro !== 'classic' && t < tl.introLen) return introCamera(tl, t);
   if (tl.outro !== 'classic' && t >= tl.outroStart) return outroCamera(tl, t, baseCamera(tl, tl.outroStart - 1e-3));
   if (tl.intro !== 'classic' && !tl.legs.length && t < tl.outroStart) return introEnd(tl);
-  return baseCamera(tl, t);
+  return legMotion(tl, t, baseCamera(tl, t));
 }
 
 // the framing the first leg starts from
@@ -570,13 +644,14 @@ function buildCameraTrack(tl) {
   const hz = 120;
   const n = Math.ceil((tl.duration + 0.6) * hz) + 1;
   const lon = new Float64Array(n), lat = new Float64Array(n), lr = new Float64Array(n), tilt = new Float64Array(n), head = new Float64Array(n);
-  let prevLon = null;
+  let prevLon = null, prevHead = null;
   for (let i = 0; i < n; i++) {
     const c = rawCamera(tl, i / hz);
-    let L = c.lon;
+    let L = c.lon, hd = c.heading;
     if (prevLon !== null) { while (L - prevLon > 180) L -= 360; while (L - prevLon < -180) L += 360; }
-    prevLon = L;
-    lon[i] = L; lat[i] = c.lat; lr[i] = Math.log(c.range); tilt[i] = c.tilt; head[i] = c.heading;
+    if (prevHead !== null) { while (hd - prevHead > 180) hd -= 360; while (hd - prevHead < -180) hd += 360; } // no spin the long way round
+    prevLon = L; prevHead = hd;
+    lon[i] = L; lat[i] = c.lat; lr[i] = Math.log(c.range); tilt[i] = c.tilt; head[i] = hd;
   }
   // zero-phase gaussian smoothing => C2-continuous camera with no lag
   const sigma = 0.13 * hz, rad = Math.ceil(sigma * 3);
