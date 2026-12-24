@@ -82,6 +82,11 @@ svg { width: 22px; height: 22px; display: block; }
 .stop-flag.none { background: #4a4e55; }
 .stop-name { background: transparent; border: 0; outline: 0; font-size: 20px; font-weight: 600; min-width: 40px; field-sizing: content; padding: 2px 0; border-radius: 6px; cursor: text; max-width: 220px; }
 .stop-name:focus { box-shadow: 0 0 0 2px var(--blue); background: #2a2d32; padding: 2px 6px; }
+.stop-tod { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #FFC86B; opacity: .4; flex: none; transition: opacity .15s, background .15s, transform .25s; }
+.stop-tod svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.stop-tod.night { color: #B9C8FF; opacity: 1; background: #1d2440; }
+.stop-tod.night svg { fill: currentColor; stroke: none; }
+.stop-tod:hover { opacity: 1; background: #34373d; transform: rotate(-20deg); }
 .stop-time { margin-left: auto; color: var(--dim); font-size: 15px; font-variant-numeric: tabular-nums; transition: opacity .15s; }
 .stop-tools { position: absolute; right: 0; display: flex; gap: 2px; opacity: 0; transition: opacity .15s; background: var(--side); padding-left: 8px; }
 .stop:hover .stop-tools { opacity: 1; }

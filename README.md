@@ -260,6 +260,10 @@ On the **Midnight** and **Night lights** maps the vehicles light up (Options →
 
 The models themselves dim to a blue moonlight so the lamps stand out. Lamps are placed from each model's measured size (`DIMS` in `js/vehicles.js`) and drawn over the frame in `js/nightlights.js`; blinking follows the video's clock, so exports match the preview.
 
+## Day and night along the route
+
+Each stop in the Route tab has a sun / moon button. A stop set to night is reached at night: during the leg that arrives there, the map blends into the **Night lights** look (city lights from space) and the vehicle lights fade in; a leg back to a day stop brings the daylight back. The first stop sets how the video opens. The blend runs over the middle of the leg (`nightAt` in `js/timeline.js`; the night map is layered over the chosen one in `_blendNight` in `js/scene.js`).
+
 ## Importing routes
 
 **GPX files** (Strava, Garmin, Komoot, AllTrails, Wikiloc…): drop a `.gpx` file on the editor, or use the route menu → **Import GPX or JSON…**.

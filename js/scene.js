@@ -2,7 +2,7 @@
 // Cesium globe: satellite imagery, atmosphere, 3D route arcs with ground shadows,
 // country fills and animated outlines. All animation is uniform-driven (no geometry
 // rebuilds per frame), which keeps every frame perfectly smooth.
-import { cameraAt, legState, arcPoint, activeLeg } from './timeline.js';
+import { cameraAt, legState, arcPoint, activeLeg, nightAt } from './timeline.js';
 import { vehicleGlbUrl, shadowGlbUrl } from './models.js';
 import { VEHICLE, DEFAULT_VEHICLE, glbUrl } from './vehicles.js';
 const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
@@ -276,6 +276,35 @@ export class GlobeScene {
     set.fallback.show = need;
     if (set.tint) set.tint.show = true;
     this.level = lv;
+    this._blendNight(set, h, lv);
+  }
+
+  // Stops set to night: the Night lights map (city lights from space) laid over the chosen map,
+  // as strong as the night amount, so day turns to night (or back) while travelling.
+  _blendNight(day, h, lv) {
+    const n = this.night || 0;
+    const nightTheme = themeOf('night');
+    const prev = this.nightSet;
+    if (n <= 0.002 || this.theme.id === 'night') { if (prev) this._hideSet(prev); this._nightK = 0; return; }
+    const set = this._themeSet(nightTheme, this.style === 'journey' ? 'journey' : 'recap');
+    this.nightSet = set;
+    // keep it above the day map (a map chosen later is added on top of the stack)
+    if (set.onTop !== day) {
+      const L = this.viewer.imageryLayers;
+      for (const ly of [set.fallback, ...set.levels, set.far, set.tint]) if (ly) L.raiseToTop(ly);
+      set.onTop = day;
+    }
+    let a = 0;
+    if (set.far) { const [h0, h1] = set.fade; a = smooth((h - h0) / (h1 - h0)); set.far.alpha = a * n; set.far.show = a > 0.002; }
+    const top = set.levels.length - 1, l = Math.max(0, Math.min(top, lv));
+    const z0 = Math.floor(l), f = l - z0, z1 = Math.min(top, z0 + 1), need = a < 0.998;
+    set.levels.forEach((ly, z) => {
+      if (z === z0) { ly.show = need; ly.alpha = n; }
+      else if (z === z1) { ly.show = need && f > 0.004; ly.alpha = f * n; }
+      else ly.show = false;
+    });
+    set.fallback.show = need; set.fallback.alpha = n;
+    if (set.tint) { set.tint.show = true; set.tint.alpha = nightTheme.tint.alpha * n; }
   }
 
   setMapTheme(id) {
@@ -704,6 +733,7 @@ export class GlobeScene {
 
   // -------- per-frame --------
   applyCamera(t) {
+    this.night = this.tl ? nightAt(this.tl, t) : 0;
     const c = cameraAt(this.tl, t);
     this.cam = c;
     const target = Cesium.Cartesian3.fromDegrees(c.lon, c.lat, 0);
@@ -725,6 +755,9 @@ export class GlobeScene {
 
   applyAnimation(t) {
     const tl = this.tl;
+    // moonlit vehicles as the night rolls in (steps of 5% so models aren't relit every frame)
+    const nk = Math.round((this.night || 0) * 20) / 20;
+    if (nk !== (this._nightK || 0) && !this.nightLights) { this._nightK = nk; for (const m of Object.values(this.models || {})) this._lightModel(m); }
     this.updateVehicle(t);
     for (const lp of this.legPrims) {
       const { leg } = lp;
@@ -858,9 +891,10 @@ export class GlobeScene {
     for (const m of Object.values(this.models || {})) this._lightModel(m);
   }
   _lightModel(m) {
-    const night = this.nightLights;
-    m.lightColor = night ? new Cesium.Cartesian3(1.15, 1.25, 1.6) : undefined;
-    const A = night ? [0.55, 0.62, 0.85] : [AMBIENT, AMBIENT, AMBIENT];
+    const k = this.nightLights ? 1 : this._nightK || 0; // 0 day … 1 moonlight
+    const mix = (a, b) => a + (b - a) * k;
+    m.lightColor = k > 0 ? new Cesium.Cartesian3(mix(2.4, 1.15), mix(2.4, 1.25), mix(2.4, 1.6)) : undefined;
+    const A = [mix(AMBIENT, 0.55), mix(AMBIENT, 0.62), mix(AMBIENT, 0.85)];
     const ibl = m.imageBasedLighting;
     if (ibl) ibl.sphericalHarmonicCoefficients = [new Cesium.Cartesian3(...A), ...Array.from({ length: 8 }, () => new Cesium.Cartesian3())];
   }

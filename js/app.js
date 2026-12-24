@@ -298,6 +298,7 @@ function bindScrub() {
 
 // ================= ROUTE LIST =================
 let dragIdx = null;
+const TOD_SUN = '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>', TOD_MOON = '<path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6z"/>';
 function arrivalTime(i) {
   const tl = state.tl; if (!tl) return 0;
   if (i === 0) return tl.legs[0] ? tl.legs[0].t0 : 0;
@@ -331,6 +332,7 @@ function renderRoute() {
         ${s.cc ? `<img class="stop-flag" alt="" src="${flagUrl(s.cc)}">` : '<span class="stop-flag none"></span>'}
         <input class="stop-name" value="${esc(s.name)}" aria-label="Place name" spellcheck="false" />
       </div>
+      <button class="stop-tod ${s.night ? 'night' : ''}" title="${s.night ? 'Night here. Click for day' : 'Day here. Click for night: the map turns to night on the way'}" aria-label="${s.night ? 'Night' : 'Day'}"><svg viewBox="0 0 24 24">${s.night ? TOD_MOON : TOD_SUN}</svg></button>
       <span class="stop-time">${ready() ? mmss(arrivalTime(i)) : ''}</span>
       <span class="stop-tools">
         <button data-a="swap" title="Change place"><svg viewBox="0 0 24 24"><use href="#i-swap"/></svg></button>
@@ -357,6 +359,16 @@ function renderRoute() {
   list.querySelectorAll('.stop').forEach((li) => {
     const i = +li.dataset.i, s = stops[i];
     const input = li.querySelector('.stop-name');
+    // day / night at this stop: show the change by playing the leg that arrives here
+    li.querySelector('.stop-tod').addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (s.night) delete s.night; else s.night = true;
+      store.save(); rebuild();
+      if (!ready()) return;
+      const l = state.tl.legs[i - 1];
+      if (l) { seek(Math.max(0, l.t0 - 0.15)); setPlaying(true); } else { setPlaying(false); seek(1.6); }
+      toast(s.night ? `Night at ${s.name}` : `Day at ${s.name}`);
+    });
     input.addEventListener('change', () => { s.name = input.value.trim() || s.name; scheduleRebuild(); });
     input.addEventListener('keydown', (e) => e.key === 'Enter' && input.blur());
     li.querySelector('.stop-chip').addEventListener('click', (e) => {

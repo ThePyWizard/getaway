@@ -268,6 +268,7 @@ export function buildTimeline(trip, settings, countryByIso) {
     }
     Object.assign(leg, {
       vehicle: vehicleFor(mode, stopB.vehicle).id,
+      night0: !!stops[i].night, night1: !!stopB.night, // day or night at each end (the map blends on the way)
       i: legs.length, a: a.idx, b: b.idx, aV, bV, t0: t, t1: t + leg.dur,
       kmRounded: Math.round(leg.km), kmLabel: leg.km < 100 ? +leg.km.toFixed(1) : Math.round(leg.km),
       color: settings.routePalette ? settings.routePalette[legs.length % settings.routePalette.length] : journey ? JOURNEY_COLOR : PALETTE[legs.length % PALETTE.length],
@@ -361,6 +362,7 @@ export function buildTimeline(trip, settings, countryByIso) {
 
   const tl = {
     W, H, fovy, speed, places, stopPlace, legs, segs, stats, overview, style: journey ? 'journey' : 'recap', T: TT,
+    night0: !!stops[0]?.night, anyNight: stops.some((s) => s.night),
     lastArrival, outroStart, statsStart, duration, title: trip.title || '',
     intro, outro, introLen, outroMove, stingStart, endStats: settings.endStats || 'auto',
     ...titleWindow(intro, settings.titleAnim),
@@ -600,6 +602,22 @@ export function cameraAt(tl, t) {
   let lon = L(c.lon);
   lon = ((lon + 540) % 360) - 180;
   return { lon, lat: L(c.lat), range: Math.exp(L(c.lr)), tilt: L(c.tilt), heading: L(c.head) };
+}
+
+// How much of the night look shows at time t (0 day … 1 night). A leg to a stop with a different
+// time of day blends over its middle, so the dusk (or dawn) rolls in while travelling.
+export function nightAt(tl, t) {
+  if (!tl.anyNight) return 0;
+  let n = tl.night0 ? 1 : 0;
+  for (const l of tl.legs) {
+    if (t < l.t0) break;
+    const from = l.night0 ? 1 : 0, to = l.night1 ? 1 : 0;
+    if (from === to || t >= l.t1) { n = to; continue; }
+    const d = l.t1 - l.t0, s = (t - l.t0 - 0.15 * d) / (0.6 * d);
+    const e = s <= 0 ? 0 : s >= 1 ? 1 : s * s * (3 - 2 * s);
+    n = from + (to - from) * e;
+  }
+  return n;
 }
 
 export function activeLeg(tl, t) {

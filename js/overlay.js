@@ -272,7 +272,8 @@ export class Overlay {
     const P = this.computePlaces(t, tl, scene);
     if (J) this.drawDotsJourney(ctx, t, tl, P, k); else this.drawDots(ctx, t, tl, P, k);
     this.drawRings(ctx, t, tl, P, k);
-    if (opts.vehicleLights && scene.vehiclesReady) drawVehicleLights(ctx, t, scene);
+    const lit = opts.vehicleLights ? 1 : scene.night || 0; // on, or fading in with the night
+    if (lit > 0.01 && scene.vehiclesReady) drawVehicleLights(ctx, t, scene, lit);
     const leg = activeLeg(tl, t);
     if (!scene.vehiclesReady) { // 3D models off or unavailable: flat sprites
       if (leg && leg.path) this.drawVehicle(ctx, t, tl, scene, k, leg);

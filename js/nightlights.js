@@ -62,13 +62,13 @@ function reflection(ctx, p, len, wid, rgb, a, t, seed) {
   }
 }
 
-export function drawVehicleLights(ctx, t, scene) {
+export function drawVehicleLights(ctx, t, scene, strength = 1) {
   const v = scene.vehPose;
   if (!v) return;
   const { veh, mode } = v, L = veh.len, W = veh.w, H = veh.h;
   const px = v.px;                      // the vehicle's on-screen length in pixels
   const r = (f) => px * f;              // sizes relative to the vehicle on screen
-  const A = v.alpha;
+  const A = v.alpha * strength;
   const pt = (x, y, z, d) => scene.vehPoint(x, y, z, d);
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
