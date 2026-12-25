@@ -22,7 +22,61 @@ const CHANNELS = [
   [[1.4, 50.9], [1.6, 51.05], [1.8, 51.15]],           // Strait of Dover
   [[43.4, 12.55], [43.3, 12.75]],                      // Bab-el-Mandeb
   [[-70.9, -53.0], [-71.5, -53.6]],                    // Strait of Magellan (entry)
+  [[-82.9, 42.35], [-83.1, 42.2], [-83.13, 42.03]],    // Detroit River (Lake St Clair to Erie)
+  [[-84.6, 46.5], [-84.35, 46.5], [-84.15, 46.3], [-83.95, 46.05]], // St Marys River (Superior to Huron)
+  [[-85.0, 45.8], [-84.4, 45.85]],                     // Straits of Mackinac
+  [[-79.25, 43.25], [-79.22, 42.88]],                  // Welland Canal (Ontario to Erie)
+  // ship channels on rivers too small for the river data (waterways below)
+  [[8.8, 53.08], [8.6, 53.2], [8.48, 53.33], [8.48, 53.48], [8.57, 53.58]],          // Weser (Bremen)
+  [[-6.0, 37.37], [-6.05, 37.2], [-6.15, 37.0], [-6.3, 36.85], [-6.42, 36.78]],      // Guadalquivir (Seville)
+  [[88.33, 22.55], [88.17, 22.3], [88.07, 22.03], [88.05, 21.7]],                    // Hooghly (Kolkata)
+  [[-2.3, 53.47], [-2.55, 53.4], [-2.75, 53.32], [-2.98, 53.32]],                    // Manchester Ship Canal
+  [[3.73, 51.08], [3.81, 51.33], [3.83, 51.36]],                                     // Ghent–Terneuzen Canal
+  [[4.92, 52.38], [4.78, 52.42], [4.68, 52.44], [4.55, 52.465]],                     // North Sea Canal (Amsterdam)
+  [[104.77, -2.98], [104.9, -2.75], [104.92, -2.45], [104.95, -2.25]],               // Musi (Palembang)
+  [[-73.52, 45.55], [-73.3, 45.8], [-73.12, 46.04], [-72.85, 46.2], [-72.53, 46.34], [-72.2, 46.52], [-71.95, 46.62], [-71.6, 46.7], [-71.2, 46.81]], // St Lawrence, Montreal to Quebec
 ];
+
+// Lakes and rivers that ships use (data/waterways.json, from Natural Earth, kept where the World
+// Port Index has ports along them): the country outlines count them as land, so they are carved
+// open like the canals above. Set once at start by the app.
+let waterways = { lakes: [], rivers: [] };
+export function setWaterways(w) {
+  const box = (pts) => { let a = 999, b = 999, c = -999, d = -999; for (const [x, y] of pts) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return [a, b, c, d]; };
+  waterways = { lakes: (w.lakes || []).map((poly) => ({ poly, bb: box(poly[0]) })), rivers: (w.rivers || []).map((line) => ({ line, bb: box(line) })) };
+  cache.clear();
+}
+// is (lon, lat) on a carved lake or river (within ~3 km of a river line)?
+export function onWaterway(lon, lat) {
+  for (const { poly, bb } of waterways.lakes) {
+    if (lon < bb[0] || lon > bb[2] || lat < bb[1] || lat > bb[3]) continue;
+    let c = false; const r = poly[0];
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > lat) !== (r[j][1] > lat) && lon < ((r[j][0] - r[i][0]) * (lat - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
+    if (c) return true;
+  }
+  const m = 0.04;
+  for (const line of CHANNELS) {
+    const k = Math.cos((lat * Math.PI) / 180);
+    for (let i = 1; i < line.length; i++) {
+      const [ax, ay] = line[i - 1], [bx, by] = line[i];
+      if (lon < Math.min(ax, bx) - m || lon > Math.max(ax, bx) + m || lat < Math.min(ay, by) - m || lat > Math.max(ay, by) + m) continue;
+      const dx = (bx - ax) * k, dy = by - ay, px = (lon - ax) * k, py = lat - ay;
+      const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(px - t * dx, py - t * dy) < 0.027) return true;
+    }
+  }
+  for (const { line, bb } of waterways.rivers) {
+    if (lon < bb[0] - m || lon > bb[2] + m || lat < bb[1] - m || lat > bb[3] + m) continue;
+    const k = Math.cos((lat * Math.PI) / 180);
+    for (let i = 1; i < line.length; i++) {
+      const [ax, ay] = line[i - 1], [bx, by] = line[i];
+      const dx = (bx - ax) * k, dy = by - ay, px = (lon - ax) * k, py = lat - ay;
+      const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(px - t * dx, py - t * dy) < 0.027) return true; // ~3 km
+    }
+  }
+  return false;
+}
 
 const cache = new Map();
 let reachKm = null, cellKm = 0; // set by solve(): each port's distance to the route's open water
@@ -63,6 +117,21 @@ function landMask(features, lon0, lat1, cell, W, H) {
     g.beginPath();
     ch.forEach((p, i) => (i ? g.lineTo(X(p[0] + shift), Y(p[1])) : g.moveTo(X(p[0] + shift), Y(p[1]))));
     g.stroke();
+  }
+  for (const shift of [0, 360, -360]) {
+    for (const { poly, bb } of waterways.lakes) {
+      if (bb[3] < lat0 || bb[1] > lat1 || bb[2] + shift < lon0 || bb[0] + shift > lon1) continue;
+      g.beginPath();
+      poly[0].forEach((p, i) => (i ? g.lineTo(X(p[0] + shift), Y(p[1])) : g.moveTo(X(p[0] + shift), Y(p[1]))));
+      g.closePath(); g.fillStyle = '#000'; g.fill(); // no outline: it would widen the lake over its headlands
+    }
+    g.lineWidth = Math.max(3.4, 0.03 / cell);
+    for (const { line, bb } of waterways.rivers) {
+      if (bb[3] < lat0 || bb[1] > lat1 || bb[2] + shift < lon0 || bb[0] + shift > lon1) continue;
+      g.beginPath();
+      line.forEach((p, i) => (i ? g.lineTo(X(p[0] + shift), Y(p[1])) : g.moveTo(X(p[0] + shift), Y(p[1]))));
+      g.stroke();
+    }
   }
   const px = g.getImageData(0, 0, W, H).data, land = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) land[i] = px[i * 4] > 127 ? 1 : 0;
@@ -278,7 +347,7 @@ function repair(pts, a, b, features, reach) {
   const landAt = (lon, lat) => {
     if (ends.some(([x, y, r]) => distanceKm(lon, lat, x, y) < r)) return false;
     const L = ((lon + 540) % 360) - 180;
-    return features.some((f) => featureContains(f, L, lat));
+    return features.some((f) => featureContains(f, L, lat)) && !onWaterway(L, lat);
   };
   const segLand = (p, q) => {
     const d = distanceKm(p[0], p[1], q[0], q[1]), n = Math.max(1, Math.ceil(d / 2));
@@ -286,7 +355,7 @@ function repair(pts, a, b, features, reach) {
     return landAt(q[0], q[1]);
   };
   const landKm = (path) => { let km = 0; for (let i = 1; i < path.length; i++) if (segLand(path[i - 1], path[i])) km += distanceKm(path[i - 1][0], path[i - 1][1], path[i][0], path[i][1]); return km; };
-  for (let fixes = 0; fixes < 8; fixes++) {
+  for (let fixes = 0; fixes < 16; fixes++) {
     let i = 1;
     while (i < pts.length && !segLand(pts[i - 1], pts[i])) i++;
     if (i >= pts.length) break;
@@ -328,9 +397,14 @@ export function seaReach(lon, lat, features, box = 1.5) {
   const cell = 0.012, W = Math.ceil((2 * box) / cell), H = W;
   const lon0 = lon - box, lat1 = Math.min(84, lat + box);
   const land = landMask(features, lon0, lat1, cell, W, H);
-  const { open } = openWater(land, W, H);
+  const { open, comp } = openWater(land, W, H);
+  // water running off the edge of this window carries on beyond it: count it as open (the Thames
+  // estuary is cut off from the North Sea by the window's east edge, not by land)
+  const edge = new Set();
+  for (let x = 0; x < W; x++) edge.add(comp[x]).add(comp[(H - 1) * W + x]);
+  for (let y = 0; y < H; y++) edge.add(comp[y * W]).add(comp[y * W + W - 1]);
   const closed = new Uint8Array(W * H);
-  for (let i = 0; i < W * H; i++) closed[i] = open[i] ? 0 : 1;
+  for (let i = 0; i < W * H; i++) closed[i] = open[i] || (comp[i] >= 0 && edge.has(comp[i])) ? 0 : 1;
   const x = Math.floor((lon - lon0) / cell), y = Math.floor((lat1 - lat) / cell);
   const s = nearestSea(closed, W, H, x, y, Math.ceil(1.2 / cell));
   if (!s) return Infinity;

@@ -18,7 +18,7 @@ import { drawLanding } from './overlay.js';
 import { TITLE_ANIMS, drawTitleAnim, titleAnimFor } from './titles.js';
 import { titleIdeas } from './titleideas.js';
 import { parseGpx } from './gpx.js';
-import { seaRoute } from './searoute.js';
+import { seaRoute, setWaterways } from './searoute.js';
 import { parseMapsLink, looksLikeMapsLink, isShortMapsLink, MODE_VEHICLE } from './gmaps.js';
 import { END_STATS, endStatsFor, endStatsSettle, drawEndStats } from './endstats.js';
 import { VEHICLE_CATS, VEHICLES_LIST, VEHICLE, vehicleFor, thumbUrl } from './vehicles.js';
@@ -546,7 +546,7 @@ function openModeMenu(anchor, stopIdx) {
 let routing = false, waitFor = null;
 const routeTries = new Map(), routeRetryAt = new Map(), routeGaveUp = new Set();
 // Ferry legs follow the sea (searoute.js: worked out here, no server), charted once per leg.
-const SEA_V = 3; // sea chart version: v2 checks ports' distance to the sea and repairs clipped stretches; v3 sails from the harbour
+const SEA_V = 4; // sea chart version: v2 checks ports' distance to the sea and repairs clipped stretches; v3 sails from the harbour; v4 lakes and rivers
 function ensureSeaRoutes() {
   if (state.settings.style !== 'journey' || !state.countries) return false;
   let changed = false;
@@ -2090,6 +2090,7 @@ async function boot() {
   state.countries = fc.features.map(prepareFeature);
   scene.setLand(fc.features);
   await loadPorts(); // the world's ports (ports.js): search, and where a voyage berths
+  try { setWaterways(await (await fetch('data/waterways.json')).json()); } catch (_) {} // lakes and rivers ships use (searoute.js)
   for (const f of state.countries) {
     const iso = f.properties.iso;
     if (iso && iso !== '-99' && !state.countryByIso.has(iso)) state.countryByIso.set(iso, f);
