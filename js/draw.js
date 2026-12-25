@@ -279,6 +279,14 @@ export class VoyageMap {
     pts = chaikin([A, ...rdp(pts, 1.4), B], 2);
     const coords = pts.map(([px, py]) => { const [x, y] = this._toWorld(px, py); return [+lonOf(((x % 1) + 1) % 1).toFixed(4), +latOf(clamp(y, 0, 1)).toFixed(4)]; });
     coords[0] = [stops[leg].lon, stops[leg].lat]; coords[coords.length - 1] = [stops[leg + 1].lon, stops[leg + 1].lat];
+    // one continuous line across the date line: each longitude within 180° of the one before
+    // (Suva 178.4 → Apia becomes 188.2, not -171.8), as the sea routes store theirs
+    for (let k = 1; k < coords.length; k++) {
+      let x = coords[k][0];
+      while (x - coords[k - 1][0] > 180) x -= 360;
+      while (x - coords[k - 1][0] < -180) x += 360;
+      coords[k] = [+x.toFixed(4), coords[k][1]];
+    }
     this._apply(leg, coords);
   }
   _apply(i, coords) {

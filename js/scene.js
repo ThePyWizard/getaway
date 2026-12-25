@@ -120,6 +120,34 @@ czm_material czm_getMaterial(czm_materialInput materialInput) {
   return m;
 }`;
 
+// NASA's GIBS tiles have a near-black band down the east edge of the easternmost tile of each
+// level (the 180° meridian: 1 px at level 5, wider at each level after), which shows as a dark line
+// down the date line. Those tiles are patched as they arrive: the band is found (the columns much
+// darker than the tile a little further in) and filled with the first good column.
+function fixDateLineEdge(provider) {
+  const req = provider.requestImage.bind(provider);
+  provider.requestImage = (x, y, level, request) => {
+    const r = req(x, y, level, request);
+    if (!r || level < 5 || x !== 2 ** level - 1) return r; // the band starts at level 5
+    return Promise.resolve(r).then((img) => {
+      if (!img || !img.width) return img;
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const W = img.width, H = img.height;
+      const px = g.getImageData(W - 40, 0, 40, H).data;
+      const mean = (col) => { let t = 0; for (let y = 0; y < H; y++) { const i = (y * 40 + col) * 4; t += px[i] + px[i + 1] + px[i + 2]; } return t / H; };
+      const ref = mean(0); // 40 px in from the edge
+      let k = 39; // last column that looks like the rest of the tile
+      while (k > 8 && mean(k) < 0.6 * ref) k--;
+      if (k === 39) return img;
+      g.drawImage(c, W - 40 + k, 0, 1, H, W - 40 + k + 1, 0, 39 - k, H);
+      // hand back the same kind of image Cesium asked for (an ImageBitmap arrives already flipped
+      // for upload; a canvas in its place would be drawn upside down)
+      return typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap ? createImageBitmap(c) : c;
+    });
+  };
+}
+
 // country highlight options (set from the Look panel)
 export const HL_DEFAULTS = { mode: 'both', fill: 1, width: 1, persist: 'flash', trace: true, glow: false };
 
@@ -210,7 +238,11 @@ export class GlobeScene {
     if (set) return set;
     const near = theme.near, far = forStyle(theme.far, style), grade = forStyle(theme.grade, style) || {};
     const credit = new Cesium.Credit(theme.credit);
-    const mk = (o, extra = {}) => new Cesium.UrlTemplateImageryProvider({ url: o.url, subdomains: o.sub, minimumLevel: extra.min ?? 0, maximumLevel: extra.max ?? o.max, tileDiscardPolicy: extra.discard, credit });
+    const mk = (o, extra = {}) => {
+      const p = new Cesium.UrlTemplateImageryProvider({ url: o.url, subdomains: o.sub, minimumLevel: extra.min ?? 0, maximumLevel: extra.max ?? o.max, tileDiscardPolicy: extra.discard, credit });
+      if (String(o.url).includes('gibs.earthdata')) fixDateLineEdge(p);
+      return p;
+    };
     const L = this.viewer.imageryLayers;
     const layer = (prov, opts, g) => { const ly = Object.assign(new Cesium.ImageryLayer(prov, opts), g); ly.show = false; L.add(ly); return ly; };
     set = { theme, near, far: null, tint: null, levels: [], fade: forStyle(theme.fade, style) || [400e3, 1500e3] };

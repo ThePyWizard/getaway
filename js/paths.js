@@ -49,7 +49,16 @@ export function drawnKey(a, b) {
 }
 export function drawnFor(a, b) {
   const d = b && b.drawn;
-  return d && d.key === drawnKey(a, b) && d.coords?.length > 1 ? d.coords : null;
+  if (!(d && d.key === drawnKey(a, b) && d.coords?.length > 1)) return null;
+  // continuous across the date line (a line saved with a jump from 179° to -179° is joined up)
+  const out = [d.coords[0]];
+  for (let k = 1; k < d.coords.length; k++) {
+    let x = d.coords[k][0]; const prev = out[k - 1][0];
+    while (x - prev > 180) x -= 360;
+    while (x - prev < -180) x += 360;
+    out.push([x, d.coords[k][1]]);
+  }
+  return out;
 }
 export function routeKey(a, b, mode) {
   const p = MODES[mode]?.profile || mode;
