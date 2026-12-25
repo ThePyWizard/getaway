@@ -1996,6 +1996,7 @@ function closeRender() {
   if (state.exporting && !confirm('Stop rendering?')) return;
   abortCtl?.abort(); $('renderModal').hidden = true; updateCoach();
 }
+const GOING = { ferry: 'Sailing', car: 'Driving', bus: 'Riding', motorbike: 'Riding', train: 'Riding', walk: 'Walking' }; // render progress: "Sailing to Mykonos"
 async function runExport(opts = {}) {
   if (state.exporting) { abortCtl?.abort(); return; }
   if (!ready()) return;
@@ -2028,7 +2029,7 @@ async function runExport(opts = {}) {
     $('progFrames').textContent = `Frame ${f} / ${total}`;
     $('progEta').textContent = eta !== undefined && f > 10 ? `about ${Math.ceil(eta)} s left` : 'Loading imagery…';
     const c = state.chapters[chapterAt(state.t)];
-    $('progStage').textContent = f === 0 ? 'Preparing…' : c.kind === 'leg' ? `Flying to ${c.name}` : c.name;
+    $('progStage').textContent = f === 0 ? 'Preparing…' : c.kind === 'leg' ? `${GOING[state.tl.legs[c.leg]?.mode] || 'Flying'} to ${c.name}` : c.name;
   };
   setProg(0);
   try {

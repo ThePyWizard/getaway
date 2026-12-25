@@ -324,18 +324,45 @@ export class VoyageMap {
       if (!drawn && !info.sea) { stroke(s, on ? 3 : 2, on ? '#8fb4ff' : 'rgba(200,210,225,.6)', [2, 6]); continue; }
       stroke(s, on ? 4 : 2.5, drawn ? '#FFD24A' : on ? '#8fb4ff' : 'rgba(255,255,255,.9)', drawn ? null : [7, 6]);
     }
-    // the stops
+    // the stops. A place visited more than once (a round trip) gets one marker with all its numbers
+    // ("1 · 5"); labels that would overlap one placed already move to the left, above or below, and a
+    // label with no free spot is left out (its numbered marker still shows)
     g.textBaseline = 'middle';
+    const groups = [];
     stops.forEach((s, i) => {
       const [x, y] = this._merc([[s.lon, s.lat]])[0], [px, py] = this._toScreen(x, y);
-      g.beginPath(); g.arc(px, py, 9, 0, Math.PI * 2); g.fillStyle = '#1557FF'; g.fill();
-      g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
-      g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '700 10.5px Inter, system-ui, sans-serif'; g.fillText(String(i + 1), px, py + 0.5);
-      g.textAlign = 'left'; g.font = '600 12.5px Inter, system-ui, sans-serif';
-      const t = short(s), tw = g.measureText(t).width;
-      g.fillStyle = 'rgba(10,14,22,.75)'; g.beginPath(); g.roundRect(px + 13, py - 10, tw + 12, 20, 6); g.fill();
-      g.fillStyle = '#fff'; g.fillText(t, px + 19, py);
+      const gr = groups.find((q) => Math.hypot(q.px - px, q.py - py) < 6 && short(q.s) === short(s));
+      if (gr) gr.n.push(i + 1); else groups.push({ s, px, py, n: [i + 1] });
     });
+    const boxes = [];
+    const hit = (b) => boxes.some((o) => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h);
+    g.font = '700 10.5px Inter, system-ui, sans-serif';
+    for (const q of groups) { // markers first, so every label avoids every marker
+      const num = q.n.join(' · '), w = Math.max(18, g.measureText(num).width + 10);
+      q.num = num; q.w = w;
+      boxes.push({ x: q.px - w / 2, y: q.py - 9, w, h: 18 });
+    }
+    for (const q of groups) {
+      const { px, py, w } = q;
+      g.beginPath(); g.roundRect(px - w / 2, py - 9, w, 18, 9); g.fillStyle = '#1557FF'; g.fill();
+      g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+      g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '700 10.5px Inter, system-ui, sans-serif'; g.fillText(q.num, px, py + 0.5);
+    }
+    g.font = '600 12.5px Inter, system-ui, sans-serif'; g.textAlign = 'left';
+    for (const q of groups) {
+      const { px, py, w } = q, t = short(q.s), tw = g.measureText(t).width + 12, h = 20;
+      const spots = [
+        { x: px + w / 2 + 4, y: py - h / 2 },            // right
+        { x: px - w / 2 - 4 - tw, y: py - h / 2 },       // left
+        { x: px - tw / 2, y: py - 12 - h },              // above
+        { x: px - tw / 2, y: py + 12 },                  // below
+      ];
+      const b = spots.map((o) => ({ ...o, w: tw, h })).find((o) => !hit(o));
+      if (!b) continue;
+      boxes.push(b);
+      g.fillStyle = 'rgba(10,14,22,.75)'; g.beginPath(); g.roundRect(b.x, b.y, tw, h, 6); g.fill();
+      g.fillStyle = '#fff'; g.fillText(t, b.x + 6, b.y + h / 2);
+    }
     // the pen
     if (this.stroke && this.stroke.length > 1) stroke(this.stroke, 4, '#FFD24A');
   }
