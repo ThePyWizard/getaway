@@ -662,7 +662,7 @@ body:has(.stage-wrap.fs) .toast { z-index: 600; left: 50%; bottom: 130px; }
 
 /* ---------- Journey mode switch, top of the Route tab ---------- */
 .topleft { display: flex; align-items: center; gap: 10px; }
-.mode-bar { position: sticky; top: -6px; z-index: 5; margin: -6px -24px 14px; padding: 10px 24px 12px; background: linear-gradient(var(--side) 82%, transparent); }
+.mode-bar { position: sticky; top: -6px; z-index: 5; margin: -6px -24px 14px; padding: 10px 24px 12px; background: linear-gradient(var(--side) calc(100% - 8px), transparent); } /* solid behind the note row too: list rows scroll under it */
 .journey-sw { background: var(--chip); border-radius: 16px; padding: 11px 16px; gap: 12px; justify-content: flex-start; transition: background .2s, box-shadow .2s; }
 .journey-sw:hover { background: var(--chip-hi); }
 .journey-sw .jm-icon { font-size: 22px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: #2b3038; filter: grayscale(1) opacity(.7); transition: filter .2s, background .2s; }

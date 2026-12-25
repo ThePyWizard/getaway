@@ -60,7 +60,7 @@ export class VoyageMap {
             <button class="vt" data-a="undo" title="Undo (⌘Z)">↶ Undo</button>
           </div>
           <div class="vmap-zoom"><button data-a="in" title="Zoom in">+</button><button data-a="out" title="Zoom out">−</button><button data-a="fit" title="Fit the whole trip">⤢</button></div>
-          <div class="vmap-hint">Scroll to move the map · pinch or ⌘-scroll to zoom</div>
+          <div class="vmap-hint">${matchMedia('(pointer: coarse)').matches ? 'Draw with one finger · pinch to zoom, two fingers to move' : 'Scroll to move the map · pinch or ⌘-scroll to zoom'}</div>
         </div>
         <div class="vmap-side"><div class="vmap-legs"></div>
           <button class="pill-btn blue vmap-done" data-a="done">Done</button>
@@ -79,7 +79,8 @@ export class VoyageMap {
     cv.addEventListener('pointerdown', (e) => this._down(e));
     cv.addEventListener('pointermove', (e) => this._move(e));
     cv.addEventListener('pointerup', (e) => this._up(e));
-    cv.addEventListener('pointercancel', () => { this.stroke = null; this.drag = null; this.dirty = true; });
+    this.ptrs = new Map(); this.pinch = null; this.afterPinch = false;
+    cv.addEventListener('pointercancel', (e) => { this.ptrs.delete(e.pointerId); if (this.ptrs.size < 2) this.pinch = null; this.stroke = null; this.drag = null; this.dirty = true; });
     cv.addEventListener('wheel', (e) => this._wheel(e), { passive: false });
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
     this.ro = new ResizeObserver(() => this._resize());
@@ -148,16 +149,39 @@ export class VoyageMap {
   // ---- input
   _pt(e) { const r = this.cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
   _panning(e) { return this.tool === 'move' || this.space || e.button === 1 || e.button === 2; }
+  // two fingers on a touch screen: pinch to zoom and drag to move the map (a line begun by the
+  // first finger is dropped); the map ignores touches until every finger has lifted
+  _pinchState() {
+    const [a, b] = [...this.ptrs.values()];
+    return { d: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
+  }
   _down(e) {
     e.preventDefault();
     this.cv.setPointerCapture(e.pointerId);
     const p = this._pt(e);
+    (this.ptrs ||= new Map()).set(e.pointerId, p);
+    if (this.ptrs.size >= 2) {
+      this.stroke = null; this.drag = null;
+      const { d, m } = this._pinchState();
+      this.pinch = { d0: d, z0: this.z, w: this._toWorld(...m) };
+      this.dirty = true; return;
+    }
+    if (this.pinch || this.afterPinch) return;
     if (this._panning(e)) { this.drag = { p, cx: this.cx, cy: this.cy }; this.cv.style.cursor = 'grabbing'; return; }
     if (e.button !== 0) return;
     this.stroke = [p]; this.dirty = true;
   }
   _move(e) {
     const p = this._pt(e);
+    if (this.ptrs?.has(e.pointerId)) this.ptrs.set(e.pointerId, p);
+    if (this.pinch) {
+      if (this.ptrs.size < 2) return;
+      const { d, m } = this._pinchState();
+      this.z = clamp(this.pinch.z0 + Math.log2(d / this.pinch.d0), 1.5, 16);
+      const ws = this._ws(); // keep the point first under the fingers under them
+      this.cx = this.pinch.w[0] - (m[0] - this.w / 2) / ws; this.cy = clamp(this.pinch.w[1] - (m[1] - this.hgt / 2) / ws, 0, 1);
+      this.dirty = true; return;
+    }
     if (this.drag) {
       const ws = this._ws();
       this.cx = this.drag.cx - (p[0] - this.drag.p[0]) / ws; this.cy = clamp(this.drag.cy - (p[1] - this.drag.p[1]) / ws, 0, 1);
@@ -171,7 +195,11 @@ export class VoyageMap {
     const hov = this._nearLeg(p);
     if (hov !== this.hover) { this.hover = hov; this.dirty = true; }
   }
-  _up() {
+  _up(e) {
+    this.ptrs?.delete(e.pointerId);
+    if (this.pinch || this.afterPinch) { // wait for the last finger to lift before drawing again
+      this.pinch = null; this.afterPinch = this.ptrs.size > 0; this.stroke = null; return;
+    }
     if (this.drag) { this.drag = null; this._cursor(); return; }
     const st = this.stroke; this.stroke = null; this.dirty = true;
     if (!st) return;
@@ -357,7 +385,8 @@ export class VoyageMap {
         { x: px - tw / 2, y: py - 12 - h },              // above
         { x: px - tw / 2, y: py + 12 },                  // below
       ];
-      const b = spots.map((o) => ({ ...o, w: tw, h })).find((o) => !hit(o));
+      const inside = (o) => o.x >= 4 && o.y >= 4 && o.x + o.w <= this.w - 4 && o.y + o.h <= this.hgt - 4;
+      const b = spots.map((o) => ({ ...o, w: tw, h })).find((o) => inside(o) && !hit(o));
       if (!b) continue;
       boxes.push(b);
       g.fillStyle = 'rgba(10,14,22,.75)'; g.beginPath(); g.roundRect(b.x, b.y, tw, h, 6); g.fill();
