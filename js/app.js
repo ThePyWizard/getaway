@@ -5,7 +5,9 @@ import { Overlay, loadFlag } from './overlay.js';
 import { buildTimeline, PALETTE, FOVY_DEG, INTROS, OUTROS, legCamera } from './timeline.js';
 import { findCountry, distanceKm, prepareFeature } from './geo.js';
 import { exportMp4 } from './exporter.js';
-import { MODES, MODE_ORDER, defaultMode, routeKey, fetchRoute, trackFor, trackKey } from './paths.js';
+import { MODES, MODE_ORDER, defaultMode, routeKey, fetchRoute, trackFor, trackKey, drawnKey, voyageMode } from './paths.js';
+import { VoyageMap } from './draw.js';
+import { loadPorts, searchPorts, nearestPort } from './ports.js';
 import { globeThumb, mapSwatch } from './globethumb.js';
 import { journeySample } from './sample-journey.js';
 import { getProject, saveProject, addRender } from './projects.js';
@@ -315,10 +317,10 @@ function renderRoute() {
       const p = stops[i - 1], km = distanceKm(p.lon, p.lat, s.lon, s.lat);
       const leg = state.tl?.legs[i - 1];
       const color = leg?.color || PALETTE[(i - 1) % PALETTE.length];
-      const J = state.settings.style === 'journey';
-      const mode = J ? (MODES[s.mode] ? s.mode : defaultMode(km)) : 'plane';
+      const J = state.settings.style === 'journey', V = isVoyage();
+      const mode = legModeOf(p, s);
       const shownKm = leg ? leg.km : km;
-      const veh = vehicleFor(mode, s.vehicle);
+      const veh = vehicleFor(mode, V && mode === 'ferry' ? s.boat : s.vehicle);
       const icon = J ? `<img class="veh" src="${thumbUrl(veh.id)}" alt="">` : '<svg viewBox="0 0 100 100"><use href="#i-plane"/></svg>';
       const rt = s.route && s.route.key === routeKey(p, s, mode) ? s.route : null;
       const status = leg?.pending ? '<span class="routing">finding road…</span>'
@@ -326,7 +328,7 @@ function renderRoute() {
           ? (rt.noRoad ? '<span class="routing warn" title="No road between these places">no road · straight</span>'
             : `<button class="routing retry" data-stop="${i}" title="The road service didn't answer. Try again">straight · retry ↻</button>`)
           : '';
-      html.push(`<li class="hop" data-leg="${i - 1}" data-stop="${i}" style="--c:${color}" title="Play this leg"><button class="hop-plane ${J ? 'pick' : ''}" data-stop="${i}" title="${J ? 'Change transport: ' + veh.name : 'Flight'}">${icon}</button><span class="km">${fmtKm(shownKm)}<small> km</small></span>${status}${leg ? `<span class="dur">▶ ${leg.dur.toFixed(1)} s</span>` : ''}</li>`);
+      html.push(`<li class="hop" data-leg="${i - 1}" data-stop="${i}" style="--c:${color}" title="Play this leg"><button class="hop-plane ${J ? 'pick' : ''}" data-stop="${i}" title="${J ? 'Change transport: ' + veh.name : 'Flight'}">${icon}</button><span class="km">${fmtKm(shownKm)}<small> km</small></span>${status}${V ? `<button class="hop-draw ${leg?.drawn ? 'on' : ''}" data-draw="${i - 1}" title="${leg?.drawn ? 'Drawn by hand: click to redraw' : 'Draw this leg by hand'}"><svg viewBox="0 0 24 24"><path d="M4 20l4.2-1 10.4-10.4a2.1 2.1 0 0 0-3-3L5.2 16 4 20z"/></svg>${leg?.drawn ? 'Drawn' : 'Draw'}</button>` : ''}${leg ? `<span class="dur">▶ ${leg.dur.toFixed(1)} s</span>` : ''}</li>`);
     }
     html.push(`<li class="stop" data-i="${i}" style="animation-delay:${Math.min(i * 22, 260)}ms">
       <div class="stop-chip" draggable="true" title="Drag to reorder · click to preview">
@@ -348,6 +350,7 @@ function renderRoute() {
   list.innerHTML = html.join('');
 
   list.querySelectorAll('.hop-plane.pick').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); openModeMenu(b, +b.dataset.stop); }));
+  list.querySelectorAll('.hop-draw').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); openVoyageMap(+b.dataset.draw); }));
   list.querySelectorAll('.routing.retry').forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation();
     const st = state.trip.stops[+b.dataset.stop], key = st.route?.key;
@@ -498,12 +501,13 @@ function openModeMenu(anchor, stopIdx) {
   const s = state.trip.stops[stopIdx];
   const p = state.trip.stops[stopIdx - 1];
   const km = distanceKm(p.lon, p.lat, s.lon, s.lat);
-  const cur = vehicleFor(MODES[s.mode] ? s.mode : defaultMode(km), s.vehicle);
+  const V = isVoyage() && legModeOf(p, s) === 'ferry'; // a sailing leg of a voyage: pick its boat
+  const cur = V ? vehicleFor('ferry', s.boat) : vehicleFor(isVoyage() ? legModeOf(p, s) : MODES[s.mode] ? s.mode : defaultMode(km), s.vehicle);
   let cat = cur.cat;
   const m = document.createElement('div');
   m.id = 'modeMenu'; m.className = 'mode-menu veh-menu';
   m.innerHTML = `<div class="vm-head"><div class="mm-title">${esc(p.name)} <span>→</span> ${esc(s.name)}</div><small>${fmtKm(km)} km</small></div>
-    <div class="vm-tabs" role="tablist">${VEHICLE_CATS.map((c) => `<button role="tab" data-cat="${c.id}">${c.name}</button>`).join('')}</div>
+    <div class="vm-tabs" role="tablist"${V ? ' hidden' : ''}>${VEHICLE_CATS.map((c) => `<button role="tab" data-cat="${c.id}">${c.name}</button>`).join('')}</div>
     <div class="vm-grid"></div>`;
   const paint = () => {
     m.querySelectorAll('.vm-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.cat === cat));
@@ -527,7 +531,8 @@ function openModeMenu(anchor, stopIdx) {
     if (tab) { cat = tab.dataset.cat; paint(); return; }
     const b = e.target.closest('[data-v]'); if (!b) return;
     const v = VEHICLE[b.dataset.v];
-    s.mode = v.mode; s.vehicle = v.id; s.modeSet = true;
+    if (V) s.boat = v.id; // Voyage keeps its own boat, so the leg's journey transport is untouched
+    else { s.mode = v.mode; s.vehicle = v.id; s.modeSet = true; }
     close({ type: 'keydown', key: 'Escape' });
     scene.ensureVehicle(v.id);
     store.save(); rebuild(); ensureRoutes();
@@ -541,6 +546,7 @@ function openModeMenu(anchor, stopIdx) {
 let routing = false, waitFor = null;
 const routeTries = new Map(), routeRetryAt = new Map(), routeGaveUp = new Set();
 // Ferry legs follow the sea (searoute.js: worked out here, no server), charted once per leg.
+const SEA_V = 3; // sea chart version: v2 checks ports' distance to the sea and repairs clipped stretches; v3 sails from the harbour
 function ensureSeaRoutes() {
   if (state.settings.style !== 'journey' || !state.countries) return false;
   let changed = false;
@@ -548,13 +554,26 @@ function ensureSeaRoutes() {
   for (let i = 1; i < stops.length; i++) {
     const a = stops[i - 1], b = stops[i];
     const km = distanceKm(a.lon, a.lat, b.lon, b.lat);
-    const mode = MODES[b.mode] ? b.mode : defaultMode(km);
-    if (mode !== 'ferry' || km < 0.5 || trackFor(a, b)) continue;
+    const V = isVoyage();
+    if (km < 0.5 || (!V && (legModeOf(a, b) !== 'ferry' || trackFor(a, b)))) continue;
     const key = routeKey(a, b, 'ferry');
-    if (b.route && b.route.key === key) continue;
-    const r = seaRoute(a, b, state.countries);
-    b.route = r ? { key, coords: r.coords.map((p) => [+p[0].toFixed(4), +p[1].toFixed(4)]), km: +r.km.toFixed(1), sea: true } : { key, failed: true, noRoad: true };
-    if (!r) toast(`No way by sea to ${b.name}: drawn as an arc`);
+    // Voyage charts every leg into stop.sea (whether it sails depends on the chart); Journey's
+    // ferry legs keep theirs in stop.route
+    const have = V ? b.sea : b.route;
+    if (have && have.key === key && (!have.sea || have.v === SEA_V)) continue; // (an older chart is redone)
+    // a voyage sails from each place's harbour: the stop itself if it is a port, else the
+    // nearest listed port within 40 km (Athens → Piraeus), else the place
+    const berth = (s) => { if (!V || s.port) return s; const p = nearestPort(s.lon, s.lat, 40); return p ? { lon: p.lon, lat: p.lat } : s; };
+    const ha = berth(a), hb = berth(b);
+    let r = seaRoute(ha, hb, state.countries);
+    if (r && (ha !== a || hb !== b)) {
+      const c = r.coords.slice();
+      if (ha !== a) c.unshift([a.lon, a.lat]);
+      if (hb !== b) c.push([b.lon, b.lat]);
+      r = { ...r, coords: c };
+    }
+    b[V ? 'sea' : 'route'] = r ? { key, coords: r.coords.map((p) => [+p[0].toFixed(4), +p[1].toFixed(4)]), km: +r.km.toFixed(1), sea: true, reach: r.reach, cellKm: r.cellKm, v: SEA_V } : { key, failed: true, noRoad: true };
+    if (!r && !V) toast(`No way by sea to ${b.name}: drawn as an arc`);
     changed = true;
   }
   return changed;
@@ -570,7 +589,7 @@ async function ensureRoutes() {
       for (let i = 1; i < stops.length; i++) {
         const a = stops[i - 1], b = stops[i];
         const km = distanceKm(a.lon, a.lat, b.lon, b.lat);
-        const mode = MODES[b.mode] ? b.mode : defaultMode(km);
+        const mode = legModeOf(a, b);
         if (!MODES[mode].profile || km < 0.5 || trackFor(a, b)) continue; // recorded track: nothing to fetch
         const key = routeKey(a, b, mode);
         const r = b.route && b.route.key === key ? b.route : null;
@@ -643,10 +662,26 @@ function addStop(s) {
 }
 
 async function geocode(q) {
-  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`);
-  return (await r.json()).results || [];
+  const get = async (t) => (await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(t)}&count=6&language=en&format=json`)).json()).results || [];
+  let res = await get(q);
+  // the place search knows towns, not "Port of Piraeus" or "Southampton Cruise Terminal":
+  // without the port words, the town (whose harbour the sea route starts from) comes up
+  const bare = portless(q);
+  if (!res.length && bare && bare !== q.trim()) res = await get(bare);
+  return res;
 }
-const resultRow = (res, k, tag) => `<div class="res" data-k="${k}"><img alt="" src="${flagUrl(res.country_code)}"><div><b>${esc(res.name)}</b><small>${esc([res.admin1, res.country].filter(Boolean).join(', '))}</small></div><span class="add">${k === 0 ? '↵ ' + tag : tag}</span></div>`;
+const PORT_WORDS = /^(the\s+)?(port\s+of|harbou?r\s+of|port)\s+|\s+(international\s+)?(cruise\s+port|cruise\s+terminal|cruise\s+cent(re|er)|ferry\s+terminal|ferry\s+port|passenger\s+terminal|container\s+terminal|terminal|seaport|sea\s+port|port|harbou?r|marina|pier|docks?|quay|wharf)$/i;
+const portless = (q) => { let t = q.trim(), prev; do { prev = t; t = t.replace(PORT_WORDS, '').trim(); } while (t && t !== prev); return t; };
+// places, then ports from the World Port Index (ports first while planning a voyage)
+const titleCase = (s) => s.toLowerCase().replace(/(^|[\s\-'(])\p{L}/gu, (m) => m.toUpperCase());
+const portResult = (p) => ({ name: titleCase(p.name), latitude: p.lat, longitude: p.lon, country_code: p.cc, country: state.countryByIso.get(p.cc)?.properties.name || '', admin1: p.alt ? `Port · also ${p.alt.split(';')[0].trim()}` : 'Port', port: true });
+async function placeSearch(q) {
+  const ports = searchPorts(q, isVoyage() ? 4 : 2).map(portResult);
+  let geo = [];
+  try { geo = await geocode(q); } catch (e) { if (!ports.length) throw e; }
+  return isVoyage() ? [...ports, ...geo] : [...geo.slice(0, 5), ...ports];
+}
+const resultRow = (res, k, tag) => `<div class="res ${res.port ? 'is-port' : ''}" data-k="${k}"><img alt="" src="${flagUrl(res.country_code)}"><div><b>${res.port ? '⚓ ' : ''}${esc(res.name)}</b><small>${esc([res.admin1, res.country].filter(Boolean).join(', '))}</small></div><span class="add">${k === 0 ? '↵ ' + tag : tag}</span></div>`;
 
 // ================= CHANGE A STOP'S PLACE =================
 // Click a stop (or its ⇄ button): a card opens beside it with a search. Picking a result moves the
@@ -654,7 +689,7 @@ const resultRow = (res, k, tag) => `<div class="res" data-k="${k}"><img alt="" s
 function replaceStop(i, res) {
   const stops = state.trip.stops, st = stops[i]; if (!st) return;
   const old = st.name;
-  const nb = { name: res.name, lat: res.latitude, lon: res.longitude, cc: (res.country_code || '').toUpperCase(), country: res.country };
+  const nb = { name: res.name, lat: res.latitude, lon: res.longitude, cc: (res.country_code || '').toUpperCase(), country: res.country, port: !!res.port };
   const f = state.countries ? findCountry(state.countries, nb.lon, nb.lat) : null;
   if (f && f.properties.iso && f.properties.iso !== '-99') { nb.cc = f.properties.iso.toUpperCase(); nb.country = nb.country || f.properties.name; }
   const same = (a) => a && Math.abs(a.lat - nb.lat) < 1e-4 && Math.abs(a.lon - nb.lon) < 1e-4;
@@ -713,7 +748,7 @@ function openPlaceMenu(li, i, focus = false) {
     timer = setTimeout(async () => {
       const my = ++seq;
       try {
-        const list = await geocode(q); if (my !== seq || !m.isConnected) return;
+        const list = await placeSearch(q); if (my !== seq || !m.isConnected) return;
         results = list; act = 0;
         box.innerHTML = list.length ? list.map((res, k) => resultRow(res, k, 'USE')).join('') : `<div class="res-empty">No places found for “${esc(q)}”</div>`;
         box.querySelectorAll('.res').forEach((el) => {
@@ -744,7 +779,7 @@ function setupSearch() {
   const highlight = () => box.querySelectorAll('.res').forEach((r, k) => r.classList.toggle('active', k === activeRes));
   const pick = (k) => {
     const res = lastResults[k]; if (!res) return;
-    addStop({ name: res.name, lat: res.latitude, lon: res.longitude, cc: res.country_code, country: res.country });
+    addStop({ name: res.name, lat: res.latitude, lon: res.longitude, cc: res.country_code, country: res.country, ...(res.port ? { port: true } : {}) });
     input.value = ''; bar.classList.remove('has-q'); close(); input.focus();
   };
   input.addEventListener('focus', () => { bar.classList.add('focus'); if (document.querySelector('.pane.active')?.dataset.pane !== 'route') showPane('route'); });
@@ -760,7 +795,7 @@ function setupSearch() {
     searchTimer = setTimeout(async () => {
       const seq = ++searchSeq;
       try {
-        const found = await geocode(q);
+        const found = await placeSearch(q);
         if (seq !== searchSeq) return;
         lastResults = found; activeRes = 0;
         box.innerHTML = lastResults.length
@@ -1770,23 +1805,65 @@ function bindOptions() {
     b.addEventListener('click', () => setFormat(b.dataset.format));
   });
 }
-// Route tab: Journey mode on/off (off = Recap)
+// Route tab: Flights (Recap) · Journey · Voyage. Voyage is Journey with every leg at sea, on a
+// line drawn by hand (draw.js) or the charted sea route.
+const STYLE_NOTES = { recap: 'Every hop is a colourful flight arc', journey: 'Roads, ferries & hikes between stops', voyage: 'Every leg sails · draw the route by hand' };
+const isVoyage = () => state.settings.style === 'journey' && !!state.settings.voyage;
+const tripStyle = () => (state.settings.style !== 'journey' ? 'recap' : state.settings.voyage ? 'voyage' : 'journey');
+function legModeOf(p, s) {
+  if (state.settings.style !== 'journey') return 'plane';
+  if (state.settings.voyage) return voyageMode(p, s, distanceKm(p.lon, p.lat, s.lon, s.lat));
+  return MODES[s.mode] ? s.mode : defaultMode(distanceKm(p.lon, p.lat, s.lon, s.lat));
+}
+// Voyage map (draw.js): a pop-up flat map of the whole trip where legs are redrawn by hand;
+// a drawing is stored on the arriving stop as `drawn`
+const voyageMap = new VoyageMap({
+  stops: () => state.trip.stops,
+  tiles: themeOf('satellite').near,
+  legPath: (i) => {
+    const l = state.tl?.legs.find((x) => x.stopIdx === i + 1);
+    if (!l?.path) { const a = state.trip.stops[i], b = state.trip.stops[i + 1]; return [[a.lon, a.lat], [b.lon, b.lat]]; }
+    const out = []; for (let k = 0; k <= l.path.M; k++) out.push([l.path.lon[k], l.path.lat[k]]);
+    return out;
+  },
+  legInfo: (i) => {
+    const l = state.tl?.legs.find((x) => x.stopIdx === i + 1), a = state.trip.stops[i], b = state.trip.stops[i + 1];
+    const mode = legModeOf(a, b);
+    return { km: l ? l.km : distanceKm(a.lon, a.lat, b.lon, b.lat), drawn: !!l?.drawn, sea: mode === 'ferry', mode: MODES[mode] ? `${MODES[mode].emoji} ${MODES[mode].label}` : mode };
+  },
+  commit: (i, coords) => {
+    const a = state.trip.stops[i], b = state.trip.stops[i + 1];
+    if (coords) b.drawn = { key: drawnKey(a, b), coords }; else delete b.drawn;
+    store.save(); rebuild();
+  },
+  close: () => { if (ready()) { setPlaying(false); seek(state.tl.legs[0] ? state.tl.legs[0].t0 - 0.15 : 0); setPlaying(true); } },
+  toast: (m) => toast(m),
+});
+function openVoyageMap(i = null) {
+  if (!ready()) { toast('Add at least two places first'); return; }
+  setPlaying(false);
+  voyageMap.show(i);
+}
 function bindJourneyMode() {
-  const cb = $('journeyMode');
-  cb.addEventListener('change', () => setStyle(cb.checked ? 'journey' : 'recap'));
+  document.querySelectorAll('#tripStyle button').forEach((b) => b.addEventListener('click', () => { if (b.dataset.v !== tripStyle()) setStyle(b.dataset.v); }));
+  $('drawRoute').addEventListener('click', () => openVoyageMap());
   markStyle();
 }
 function markStyle() {
-  const j = state.settings.style === 'journey', cb = $('journeyMode');
-  if (cb) cb.checked = j;
-  const n = $('journeyNote'); if (n) n.textContent = j ? 'Roads, ferries & hikes between stops' : 'Every hop is a flight (Recap)';
+  const v = tripStyle();
+  document.querySelectorAll('#tripStyle button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  const n = $('journeyNote'); if (n) n.textContent = STYLE_NOTES[v];
+  $('drawRoute').hidden = v !== 'voyage';
 }
 function setStyle(st) {
+  state.settings.voyage = st === 'voyage';
+  if (st === 'voyage') st = 'journey';
   state.settings.style = st;
   markStyle();
   $('routeColorName').textContent = routeColorLabel(state.settings.routeColor);
   paintLineStyles(); paintLabels(); paintPulses(); repaintThemeDock(); paintPillGlobe(); paintThemeCards(); paintBackgrounds(); paintTitleCards(); paintEndCards();
   overlay.reset(); rebuild(); setPlaying(false); seek(ready() ? state.tl.legs[0]?.t1 ?? 1.6 : 1.6);
+  if (isVoyage()) { openVoyageMap(); return; }
   toast(st === 'journey' ? 'Journey style: roads, ferries & vehicles' : 'Recap style: colourful flight arcs');
 }
 function setFormat(f) {
@@ -2012,6 +2089,7 @@ async function boot() {
   const fc = await (await fetch('data/countries.json')).json();
   state.countries = fc.features.map(prepareFeature);
   scene.setLand(fc.features);
+  await loadPorts(); // the world's ports (ports.js): search, and where a voyage berths
   for (const f of state.countries) {
     const iso = f.properties.iso;
     if (iso && iso !== '-99' && !state.countryByIso.has(iso)) state.countryByIso.set(iso, f);
@@ -2048,7 +2126,7 @@ async function boot() {
   if (project.pending?.length) addPendingPlaces(project.pending);
 
   window.__ma = {
-    state, scene, overlay, runExport, showPane, openRender,
+    state, scene, overlay, runExport, showPane, openRender, voyageMap,
     grid: async (times, cols = 6, cw = 220) => {
       const { W, H } = dims();
       const ch = Math.round((cw * H) / W), rows = Math.ceil(times.length / cols);

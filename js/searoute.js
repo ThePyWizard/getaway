@@ -6,7 +6,7 @@
 // joined to its nearest open water, and the path is pulled straight where the sea allows and
 // smoothed so it reads like a voyage. Longitudes stay unwrapped along the route (no jump at ±180).
 
-import { distanceKm } from './geo.js';
+import { distanceKm, featureContains } from './geo.js';
 
 // channels the outlines close (canals) or that a coarse grid would close (narrow straits)
 const CHANNELS = [
@@ -25,6 +25,7 @@ const CHANNELS = [
 ];
 
 const cache = new Map();
+let reachKm = null, cellKm = 0; // set by solve(): each port's distance to the route's open water
 
 // lonA/lonB in one frame: b within ±180° of a
 const unwrap = (lon, ref) => { while (lon - ref > 180) lon -= 360; while (lon - ref < -180) lon += 360; return lon; };
@@ -199,8 +200,8 @@ function solve(a, b, features, padFactor) {
   const pad = Math.max(1.5, span * padFactor);
   let lon0 = Math.min(a.lon, bl) - pad, lon1 = Math.max(a.lon, bl) + pad;
   let lat0 = Math.max(-80, Math.min(a.lat, b.lat) - pad), lat1 = Math.min(84, Math.max(a.lat, b.lat) + pad);
-  // about 900 cells across the area, never finer than ~1.3 km
-  const cell = Math.max(0.012, Math.max(lon1 - lon0, lat1 - lat0) / 900);
+  // about 1600 cells across the area, never finer than ~1.3 km
+  const cell = Math.max(0.012, Math.max(lon1 - lon0, lat1 - lat0) / 1600);
   const W = Math.ceil((lon1 - lon0) / cell), H = Math.ceil((lat1 - lat0) / cell);
   const land = landMask(features, lon0, lat1, cell, W, H);
   // cells beside the coast (cost more: the route keeps a little offshore)
@@ -234,6 +235,10 @@ function solve(a, b, features, padFactor) {
   }
   const toLL = (id) => [lon0 + ((id % W) + 0.5) * cell, lat1 - (((id / W) | 0) + 0.5) * cell];
   const raw = [[a.lon, a.lat], ...keep.map(toLL), [bl, b.lat]];
+  // how far each port is from the open water the route starts from (an inland city is far)
+  const pa = toLL(s), pb = toLL(t);
+  reachKm = [distanceKm(a.lon, a.lat, pa[0], pa[1]), distanceKm(bl, b.lat, pb[0], pb[1])];
+  cellKm = cell * 111 * Math.cos((((lat0 + lat1) / 2) * Math.PI) / 180);
   // smooth it; a corner whose rounding would cut over land is kept sharp (a point repeated three
   // times survives the corner cutting), the rest of the voyage is smooth
   const landAt = (x, y) => {
@@ -265,15 +270,69 @@ function solve(a, b, features, padFactor) {
 }
 
 // lon/lat coords from a to b by sea, or null if there's no way through
+// A long leg's grid is coarse (cells of 10–20 km), so its line can clip a narrow island or a cape.
+// Check the finished line against the real outlines and re-route each clipped stretch on a fine
+// local grid; a stretch that can't be improved (a canal is land in the outlines) is kept.
+function repair(pts, a, b, features, reach) {
+  const ends = [[a.lon, a.lat, reach[0] + 8], [pts[pts.length - 1][0], b.lat, reach[1] + 8]];
+  const landAt = (lon, lat) => {
+    if (ends.some(([x, y, r]) => distanceKm(lon, lat, x, y) < r)) return false;
+    const L = ((lon + 540) % 360) - 180;
+    return features.some((f) => featureContains(f, L, lat));
+  };
+  const segLand = (p, q) => {
+    const d = distanceKm(p[0], p[1], q[0], q[1]), n = Math.max(1, Math.ceil(d / 2));
+    for (let k = 1; k < n; k++) if (landAt(p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n)) return true;
+    return landAt(q[0], q[1]);
+  };
+  const landKm = (path) => { let km = 0; for (let i = 1; i < path.length; i++) if (segLand(path[i - 1], path[i])) km += distanceKm(path[i - 1][0], path[i - 1][1], path[i][0], path[i][1]); return km; };
+  for (let fixes = 0; fixes < 8; fixes++) {
+    let i = 1;
+    while (i < pts.length && !segLand(pts[i - 1], pts[i])) i++;
+    if (i >= pts.length) break;
+    let j = i;
+    while (j < pts.length - 1 && segLand(pts[j], pts[j + 1])) j++;
+    // from a little before the clip to a little after, in open water
+    let s0 = Math.max(0, i - 3), s1 = Math.min(pts.length - 1, j + 3);
+    const P = pts[s0], Q = pts[s1];
+    const local = solve({ lon: P[0], lat: P[1] }, { lon: Q[0], lat: Q[1] }, features, 0.6);
+    const old = pts.slice(s0, s1 + 1);
+    if (!local || landKm(local) >= landKm(old) - 1) { ends.push([pts[i][0], pts[i][1], distanceKm(pts[i - 1][0], pts[i - 1][1], pts[j][0], pts[j][1]) + 5]); continue; } // can't do better here: leave it
+    const shift = Math.round((P[0] - local[0][0]) / 360) * 360; // keep the route's unwrapped longitudes
+    pts = [...pts.slice(0, s0), ...local.map(([x, y]) => [x + shift, y]), ...pts.slice(s1 + 1)];
+  }
+  return pts;
+}
+
 export function seaRoute(a, b, features) {
   const k = `${a.lat.toFixed(3)},${a.lon.toFixed(3)}>${b.lat.toFixed(3)},${b.lon.toFixed(3)}`;
   if (cache.has(k)) return cache.get(k);
   let pts = null;
+  reachKm = null;
   try {
     pts = solve(a, b, features, 0.35);
     if (!pts) pts = solve(a, b, features, 1.2); // round a continent: look wider
+    if (!pts) pts = solve(a, b, features, 3.5); // round a cape far off the direct line (Cape Horn, the Cape of Good Hope)
+    const reach = reachKm, cKm = cellKm;
+    if (pts) pts = repair(pts, a, b, features, reach);
+    reachKm = reach; cellKm = cKm;
   } catch (_) { pts = null; }
-  const res = pts && pts.length > 1 ? { coords: pts, km: pts.reduce((s, p, i) => (i ? s + distanceKm(pts[i - 1][0], pts[i - 1][1], p[0], p[1]) : 0), 0) } : null;
+  const res = pts && pts.length > 1 ? { coords: pts, km: pts.reduce((s, p, i) => (i ? s + distanceKm(pts[i - 1][0], pts[i - 1][1], p[0], p[1]) : 0), 0), reach: reachKm.map((v) => +v.toFixed(1)), cellKm: +cellKm.toFixed(2) } : null;
   cache.set(k, res);
   return res;
+}
+
+// How far a place is from open sea (km), on the finest grid a leg uses: the check a voyage leg
+// makes of its two ports (see paths.js seaWorthy), for one place on its own. Infinity: none near.
+export function seaReach(lon, lat, features, box = 1.5) {
+  const cell = 0.012, W = Math.ceil((2 * box) / cell), H = W;
+  const lon0 = lon - box, lat1 = Math.min(84, lat + box);
+  const land = landMask(features, lon0, lat1, cell, W, H);
+  const { open } = openWater(land, W, H);
+  const closed = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) closed[i] = open[i] ? 0 : 1;
+  const x = Math.floor((lon - lon0) / cell), y = Math.floor((lat1 - lat) / cell);
+  const s = nearestSea(closed, W, H, x, y, Math.ceil(1.2 / cell));
+  if (!s) return Infinity;
+  return distanceKm(lon, lat, lon0 + (s[0] + 0.5) * cell, lat1 - (s[1] + 0.5) * cell);
 }

@@ -42,9 +42,37 @@ export function simplify(coords, tolM) {
 export const trackKey = (a, b) => `${a.lat.toFixed(4)},${a.lon.toFixed(4)}>${b.lat.toFixed(4)},${b.lon.toFixed(4)}:track`;
 export const trackFor = (a, b) => (b.route?.track && b.route.key === trackKey(a, b) && b.route.coords?.length > 1 ? b.route : null);
 
+// Voyage: a leg drawn by hand (draw.js), stored on the arriving stop; it counts only while
+// the two stops are where they were when it was drawn
+export function drawnKey(a, b) {
+  return `${a.lat.toFixed(4)},${a.lon.toFixed(4)}>${b.lat.toFixed(4)},${b.lon.toFixed(4)}:drawn`;
+}
+export function drawnFor(a, b) {
+  const d = b && b.drawn;
+  return d && d.key === drawnKey(a, b) && d.coords?.length > 1 ? d.coords : null;
+}
 export function routeKey(a, b, mode) {
   const p = MODES[mode]?.profile || mode;
   return `${a.lat.toFixed(4)},${a.lon.toFixed(4)}>${b.lat.toFixed(4)},${b.lon.toFixed(4)}:${p}`;
+}
+
+// Voyage: a leg sails only where the sea makes sense: drawn by hand, or a charted sea route
+// between two places that are actually by the sea (each within ~30 km of open water; an inland
+// city's "route" starts with a long straight run over land). Any other leg keeps its usual
+// transport (a flight, or the road).
+export const SEA_REACH_KM = 30;
+// Voyage's own sea chart for leg a → b (stop.sea; Journey's ferries keep theirs in stop.route)
+export const seaChart = (a, b) => (b.sea && b.sea.key === routeKey(a, b, 'ferry') ? b.sea : null);
+export function seaWorthy(r, gc) {
+  if (!r || !r.sea || !r.reach) return false;
+  // a long leg's chart is coarse: the distance to open water is only known to about a cell
+  return Math.max(...r.reach) <= SEA_REACH_KM + 0.75 * (r.cellKm || 0); // (a long way round, Cape Horn say, is still a voyage)
+}
+export function voyageMode(a, b, gc) {
+  if (drawnFor(a, b)) return 'ferry';
+  if (seaChart(a, b) && seaWorthy(b.sea, gc)) return 'ferry';
+  const m = MODES[b.mode] && b.mode !== 'ferry' ? b.mode : defaultMode(gc);
+  return m === 'ferry' ? 'plane' : m;
 }
 
 // Fetch a road / trail route from the public OSM routing service (CORS enabled).

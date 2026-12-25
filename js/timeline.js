@@ -4,7 +4,7 @@ import {
   R_M, toVec, toLonLat, slerp, angleBetween, distanceKm, sphericalMean, featureContains,
   clamp, clamp01, lerp, smooth, easeInOutSine, easeInOutCubic,
 } from './geo.js';
-import { MODES, makePath, pathPoint, ferryCoords, straightCoords, routeKey, defaultMode, trackFor } from './paths.js';
+import { MODES, makePath, pathPoint, ferryCoords, straightCoords, routeKey, defaultMode, trackFor, drawnFor, voyageMode, seaChart } from './paths.js';
 
 export const PALETTE = [
   '#5AA9FF', // light blue
@@ -213,6 +213,7 @@ export function buildTimeline(trip, settings, countryByIso) {
   }
 
   const journey = settings.style === 'journey';
+  const voyage = journey && !!settings.voyage; // Voyage: every leg sails, on the line drawn by hand (else the sea route)
   const TT = journey ? TJ : T;
   const legs = [];
   const intro = INTRO_TIME[settings.intro] ? settings.intro : 'classic';
@@ -225,10 +226,11 @@ export function buildTimeline(trip, settings, countryByIso) {
     const a = places[stopPlace[i]], b = places[stopPlace[i + 1]];
     const gc = distanceKm(a.lon, a.lat, b.lon, b.lat);
     const stopB = stops[i + 1];
-    const track = journey ? trackFor(stops[i], stopB) : null; // recorded GPX track (a loop may end where it began)
+    const track = journey && !voyage ? trackFor(stops[i], stopB) : null;
+    const drawn = voyage ? drawnFor(stops[i], stopB) : null; // recorded GPX track (a loop may end where it began)
     if (gc < 0.5 && !(track && track.km >= 0.5)) continue;
     const aV = toVec(a.lon, a.lat), bV = toVec(b.lon, b.lat);
-    const mode = journey ? (MODES[stopB.mode] ? stopB.mode : defaultMode(gc)) : 'plane';
+    const mode = voyage ? voyageMode(stops[i], stopB, gc) : journey ? (MODES[stopB.mode] ? stopB.mode : defaultMode(gc)) : 'plane';
     let leg;
     if (mode === 'plane') {
       const km = gc;
@@ -251,14 +253,15 @@ export function buildTimeline(trip, settings, countryByIso) {
       }
     } else {
       let coords = null, pending = false;
-      const r = stopB.route;
+      const r = voyage && mode === 'ferry' ? seaChart(stops[i], stopB) : stopB.route; // a voyage sails its own sea chart
       if (track) coords = track.coords; // the recorded GPX track
+      else if (drawn) coords = drawn; // drawn by hand (Voyage)
       else if (mode === 'ferry') coords = r && r.key === routeKey(a, b, mode) && r.coords?.length > 1 ? r.coords : ferryCoords(a, b); // charted sea route (searoute.js), else a gentle arc
       else if (r && r.key === routeKey(a, b, mode) && r.coords?.length > 1) coords = r.coords;
       // no road to fetch (a train runs straight between stations), or a road still loading
       else { coords = straightCoords(a, b); pending = !!MODES[mode].profile && !(r && r.key === routeKey(a, b, mode) && r.failed); }
       const path = makePath(coords);
-      const km = track ? track.km : mode !== 'ferry' && r && r.key === routeKey(a, b, mode) && r.km ? r.km : path.km;
+      const km = track ? track.km : drawn ? path.km : mode !== 'ferry' && r && r.key === routeKey(a, b, mode) && r.km ? r.km : path.km;
       const [w, so, e, no] = path.bbox;
       const span = Math.max(gc, distanceKm(w, so, e, no) * 0.8);
       // a recorded track is framed to its own size (they are often short: a ride, a hike)
@@ -267,7 +270,7 @@ export function buildTimeline(trip, settings, countryByIso) {
       leg.arc = { M: path.M };
     }
     Object.assign(leg, {
-      vehicle: vehicleFor(mode, stopB.vehicle).id,
+      vehicle: vehicleFor(mode, voyage && mode === 'ferry' ? stopB.boat : stopB.vehicle).id, drawn: !!drawn, sea: voyage && mode === 'ferry',
       night0: !!stops[i].night, night1: !!stopB.night, // day or night at each end (the map blends on the way)
       stopIdx: i + 1,
       i: legs.length, a: a.idx, b: b.idx, aV, bV, t0: t, t1: t + leg.dur,

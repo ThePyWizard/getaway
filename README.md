@@ -119,12 +119,20 @@ The **Look** panel (palette icon in the left rail, or the map pill above the pre
 
 Themes are defined in `js/themes.js`; adding one is a single entry (tile URL, max zoom, colour grade, optional tint).
 
-## Two animation styles
+## Three trip styles
 
-Switch with **Journey mode** at the top of the Route tab: off is Recap, on is Journey.
+Pick one at the top of the Route tab: **✈️ Flights** (Recap), **🚐 Journey** or **⛵ Voyage**.
 
 - **Recap**: every hop is a flight on a colourful arc, with a stats screen at the end. Matches `around-the-world-…mp4`.
 - **Journey**: each leg has its own transport (✈️ flight, 🚗 car, 🚐 bus/van, 🛵 motorbike, ⛴️ ferry, 🥾 hike). Click the icon between two places to change it. Car, bus, motorbike and hike legs follow real roads and trails from the free OpenStreetMap routing service (routing.openstreetmap.de); routes are fetched in the background and saved with the trip. Ferries draw a smooth curve over the water. Flights move exactly as in Recap: the same arc, pacing, camera, ground shadow and short-hop push-in. Matches `Video-33813.mp4`; the ··· menu has *Load sample: Philippines journey*, a 99-stop recreation of that video.
+- **Voyage**: Journey's animation for trips by sea. A leg sails the charted sea route (or your own drawn line, below) when both places are by the sea: each within about 30 km of open water (a little more on very long legs, whose chart is coarser). Any other leg (an inland city, or two places with no sea between them) keeps its usual transport, a flight or the road, instead of a sea line drawn over land; draw one by hand to sail it anyway. Voyage keeps its sea charts in `stop.sea`, apart from Journey's routes. The boat icon between two places picks the ferry, yacht or sailboat; it is kept apart from the leg's Journey transport, so switching styles loses nothing.
+
+### Drawing a voyage by hand
+
+Choosing **⛵ Voyage** opens the voyage map: a pop-up flat map of the whole trip (satellite tiles drawn on a canvas by `js/draw.js`, no map library), with every leg's line and a list of legs. Dashed white lines are charted sea routes; yellow ones are drawn by hand. **✏️ Edit voyage map** (or **Draw** on a leg) opens it again.
+- Draw a line from one stop to the next to redraw that leg; it can be drawn in either direction. Pick a leg in the list (or click its line) and any line you draw goes to it.
+- Scroll to move the map, pinch or ⌘-scroll to zoom, or use the ✋ Move tool (or hold Space). Undo with ↶ or ⌘Z; **Sea route** on a leg forgets its drawing.
+- The line is pinned to the two stops, simplified, rounded off and stored on the arriving stop (`stop.drawn`, keyed to both stops' positions, so moving a stop drops its drawing). The timeline follows it like any other path.
 
 ### Journey style, measured from Video-33813.mp4 (720×1280, 30 fps, 145.6 s)
 
@@ -254,11 +262,16 @@ Under the **Opening title** box in the Options tab, *Ideas from your trip* shows
 ## Sea routes
 
 In Journey style, ferry legs follow the sea instead of a curved line. `js/searoute.js` works the route out in the browser from the app's own country outlines, with no server:
-- The area around the two ports becomes a land/sea grid (about 900 cells across). Canals and narrow straits are cut open: Suez, Panama, Gibraltar, the Bosporus and Dardanelles, Singapore, Øresund, Kiel, Messina, Dover, Bab-el-Mandeb and Magellan.
+- The area around the two ports becomes a land/sea grid (about 1,600 cells across). Canals and narrow straits are cut open: Suez, Panama, Gibraltar, the Bosporus and Dardanelles, Singapore, Øresund, Kiel, Messina, Dover, Bab-el-Mandeb and Magellan.
 - A* finds the shortest way by sea. Cells beside a coast cost more, so the route keeps offshore.
 - Each port starts from the nearest open water, so a harbour in an estuary or lagoon still works.
 - The path is pulled straight where the sea allows and smoothed. Any corner whose rounding would cross land stays sharp.
-- The result is stored on the stop (`stop.route`, `sea: true`), so it is worked out once. A port with no way by sea falls back to the arc.
+- If nothing is found, the search looks wider, then wider still (round Cape Horn or the Cape of Good Hope).
+- A long leg's grid is coarse, so the finished line is checked against the real outlines; any stretch that clips a narrow island or cape is re-routed on a fine local grid. Canals are land in the outlines, so the Suez and Panama legs keep their canal.
+- The result is stored on the stop (`stop.route`, `sea: true`, or `stop.sea` in Voyage) with each port's distance to open water and a chart version, so it is worked out once (and redone when the method improves). A port with no way by sea falls back to the arc.
+- **Ports** come from the World Port Index (NGA Pub. 150, public domain), trimmed to `data/ports.json` (3,809 ports: name, other names, country, harbour position, size, harbour type) and read by `js/ports.js`. The place search lists matching ports with ⚓ (first while planning a voyage), so harbour names the town search doesn't know (Europoort, Tilbury, Mina Jebel Ali, "Port of Piraeus") come up. In Voyage, a stop that is a city, not a port, sails from the nearest listed port within 40 km (Athens from Piraeus).
+- Every port in the index has been checked for a way to open sea: 3,480 of 3,809 (91%) are within the 30 km reach. Of the rest, most are Great Lakes ports (no sea in the outlines) and river ports far upstream (London, Seville, Rouen, Bremen, Calcutta, Rosario); those legs are flights or roads unless drawn by hand.
+- Checked on 52 routes between 66 ports worldwide (Europe, the Mediterranean and Baltic, the Middle East, Asia, Oceania, the Americas, Africa, and the Suez, Panama, Bosporus, Gibraltar, Øresund and Magellan passages): all are found, and none cross land outside the canals.
 
 ## Camera
 

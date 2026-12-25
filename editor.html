@@ -92,11 +92,10 @@
     <!-- ROUTE PANEL -->
     <section class="pane active" data-pane="route">
       <div class="mode-bar">
-        <label class="sw journey-sw" title="Off: Recap, every hop is a colourful flight arc">
-          <span class="jm-icon">🚐</span>
-          <span class="jm-text"><b>Journey mode</b><small id="journeyNote">Every hop is a flight (Recap)</small></span>
-          <input type="checkbox" id="journeyMode" /><i></i>
-        </label>
+        <div class="seg seg-fill trip-style" id="tripStyle">
+          <button data-v="recap">✈️ Flights</button><button data-v="journey">🚐 Journey</button><button data-v="voyage">⛵ Voyage</button>
+        </div>
+        <div class="trip-note"><small id="journeyNote"></small><button class="pill-btn" id="drawRoute" hidden>✏️ Edit voyage map</button></div>
       </div>
       <div class="route-status" id="routeStatus" hidden></div>
       <ol class="route" id="route"></ol>
